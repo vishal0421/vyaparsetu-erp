@@ -15,6 +15,7 @@ import {
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { auth, db, handleFirestoreError, OperationType, storage } from '../firebase';
 import type {
+  BusinessDoc,
   BusinessProfileSettings,
   Customer,
   FieldConfigMap,
@@ -22,12 +23,14 @@ import type {
   MastersConfigSettings,
   NotificationSettings,
   PaymentAllocation,
+  PlatformRole,
   Product,
   Purchase,
   PurchaseLineItem,
   RoleDoc,
   Sale,
   SaleLineItem,
+  UserInvite,
   UserProfile,
   Vendor,
   Worker,
@@ -35,16 +38,49 @@ import type {
 } from '../types';
 import { convertQuantityToBaseUnit, todayISO } from '../utils/format';
 import {
-  DEFAULT_BUSINESS_PROFILE,
+  createDefaultRolesForOrg,
+  createEmptyBusinessProfile,
   DEFAULT_FIELD_CONFIG,
   DEFAULT_INVOICE_SETTINGS,
   DEFAULT_MASTERS_CONFIG,
   DEFAULT_NOTIFICATION_SETTINGS,
-  DEFAULT_ROLES,
+  getCurrentFiscalYearLabel,
 } from './defaults';
 
-export const ORG_ID = 'main' as const;
 export const BOOTSTRAP_ADMIN_EMAIL = 'kanzariyavishal403@gmail.com';
+
+let currentActiveOrgId = '';
+
+export function setActiveOrgId(orgId: string) {
+  currentActiveOrgId = (orgId || '').trim();
+}
+
+export function getActiveOrgId(): string {
+  return currentActiveOrgId;
+}
+
+export function requireActiveOrgId(): string {
+  if (!currentActiveOrgId) {
+    throw new Error('No active business workspace is selected for this account.');
+  }
+  return currentActiveOrgId;
+}
+
+export function settingsDocId(orgId: string, section: string): string {
+  return orgId === 'main' ? section : `${orgId}__${section}`;
+}
+
+export function roleDocId(orgId: string, roleKey: string): string {
+  return orgId === 'main' ? roleKey : `${orgId}__${roleKey}`;
+}
+
+export function counterDocId(orgId: string, counterKey: string): string {
+  return orgId === 'main' ? counterKey : `${orgId}__${counterKey}`;
+}
+
+export function inviteDocId(email: string): string {
+  return email.trim().toLowerCase().slice(0, 128);
+}
 
 function genId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 10);
@@ -73,7 +109,7 @@ export async function recordAuditLog(params: {
   const logId = genId('aud');
   try {
     const payload: Record<string, unknown> = {
-      orgId: ORG_ID,
+      orgId: getActiveOrgId() || 'platform',
       userId: actor.uid,
       userEmail: actor.email,
       userName: actor.name,
@@ -92,18 +128,21 @@ export async function recordAuditLog(params: {
 }
 
 // =========================================================================
-// Initial Admin Bootstrap & System Configuration Seeding (Idempotent)
+// Initial Bootstrap & Multi-Tenant Account Resolution (Idempotent)
 // =========================================================================
 export async function ensureSystemBootstrap(uid: string, email: string, displayName: string): Promise<UserProfile> {
   const userRef = doc(db, 'users', uid);
   const adminRef = doc(db, 'admins', uid);
+  const normalizedEmail = email.trim().toLowerCase();
 
-  let isBootstrapAdmin = email.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
-  try {
-    const adminSnap = await getDoc(adminRef);
-    if (adminSnap.exists()) isBootstrapAdmin = true;
-  } catch {
-    // Non-admins may not have admin doc
+  let isBootstrapAdmin = normalizedEmail === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
+  if (!isBootstrapAdmin) {
+    try {
+      const adminSnap = await getDoc(adminRef);
+      if (adminSnap.exists()) isBootstrapAdmin = true;
+    } catch {
+      // Non-admins do not have /admins/{uid}
+    }
   }
 
   let userSnap;
@@ -113,49 +152,173 @@ export async function ensureSystemBootstrap(uid: string, email: string, displayN
     handleFirestoreError(err, OperationType.GET, `users/${uid}`);
   }
 
-  let profile: UserProfile;
-  if (!userSnap.exists()) {
-    const roleId = isBootstrapAdmin ? 'admin' : 'pending';
-    const active = isBootstrapAdmin;
-    const roleName = isBootstrapAdmin ? 'Super Admin' : 'Pending Approval';
-    const newDoc = {
-      uid,
-      orgId: ORG_ID,
-      displayName: (displayName || email.split('@')[0] || 'User').slice(0, 120),
-      email: email.slice(0, 160),
-      phone: '',
-      roleId,
-      roleName,
-      active,
-      language: 'en' as const,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
+  // Check if an Admin/Super Admin has pre-invited this verified email
+  let pendingInvite: UserInvite | null = null;
+  if (!isBootstrapAdmin && normalizedEmail) {
     try {
-      await setDoc(userRef, newDoc);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `users/${uid}`);
-    }
-    profile = { ...newDoc };
-  } else {
-    profile = userSnap.data() as UserProfile;
-    // Ensure bootstrap admin always has active admin profile
-    if (isBootstrapAdmin && (profile.roleId !== 'admin' || !profile.active)) {
-      try {
-        await updateDoc(userRef, {
-          roleId: 'admin',
-          roleName: 'Super Admin',
-          active: true,
-          updatedAt: serverTimestamp(),
-        });
-        profile = { ...profile, roleId: 'admin', roleName: 'Super Admin', active: true };
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
+      const invRef = doc(db, 'user_invites', inviteDocId(normalizedEmail));
+      const invSnap = await getDoc(invRef);
+      if (invSnap.exists()) {
+        const invData = invSnap.data() as Omit<UserInvite, 'id'>;
+        if (invData.status === 'pending' && invData.email?.toLowerCase() === normalizedEmail) {
+          pendingInvite = { id: invSnap.id, ...invData };
+        }
       }
+    } catch {
+      // No invite or inaccessible
     }
   }
 
-  // If admin, ensure /admins/{uid}, default roles, and default settings exist
+  let profile: UserProfile;
+  if (!userSnap.exists()) {
+    if (isBootstrapAdmin) {
+      const newDoc: UserProfile = {
+        uid,
+        orgId: 'platform',
+        businessId: '',
+        platformRole: 'super_admin',
+        displayName: (displayName || email.split('@')[0] || 'Super Admin').slice(0, 120),
+        email: email.slice(0, 160),
+        phone: '',
+        roleId: 'super_admin',
+        roleName: 'Super Admin',
+        active: true,
+        language: 'en',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      try {
+        await setDoc(userRef, newDoc);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `users/${uid}`);
+      }
+      profile = { ...newDoc };
+    } else if (pendingInvite) {
+      const assignedBiz = pendingInvite.businessId || '';
+      const newDoc: UserProfile = {
+        uid,
+        orgId: assignedBiz || 'pending',
+        businessId: assignedBiz,
+        platformRole: pendingInvite.platformRole,
+        displayName: (displayName || pendingInvite.displayName || email.split('@')[0] || 'User').slice(0, 120),
+        email: email.slice(0, 160),
+        phone: '',
+        roleId: pendingInvite.roleId,
+        roleName: pendingInvite.roleName || pendingInvite.roleId,
+        active: true,
+        language: 'en',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      try {
+        await setDoc(userRef, newDoc);
+        await updateDoc(doc(db, 'user_invites', pendingInvite.id), {
+          status: 'claimed',
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `users/${uid}`);
+      }
+      profile = { ...newDoc };
+    } else {
+      const newDoc: UserProfile = {
+        uid,
+        orgId: 'pending',
+        businessId: '',
+        platformRole: 'staff',
+        displayName: (displayName || email.split('@')[0] || 'User').slice(0, 120),
+        email: email.slice(0, 160),
+        phone: '',
+        roleId: 'pending',
+        roleName: 'Pending Approval',
+        active: false,
+        language: 'en',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      try {
+        await setDoc(userRef, newDoc);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `users/${uid}`);
+      }
+      profile = { ...newDoc };
+    }
+  } else {
+    profile = userSnap.data() as UserProfile;
+    if (isBootstrapAdmin) {
+      // Preserve existing Super Admin authority without overwriting explicit business association
+      const needsUpgrade =
+        profile.platformRole !== 'super_admin' ||
+        profile.roleId !== 'super_admin' ||
+        !profile.active;
+      if (needsUpgrade) {
+        try {
+          await updateDoc(userRef, {
+            platformRole: 'super_admin',
+            roleId: 'super_admin',
+            roleName: 'Super Admin',
+            active: true,
+            updatedAt: serverTimestamp(),
+          });
+          profile = {
+            ...profile,
+            platformRole: 'super_admin',
+            roleId: 'super_admin',
+            roleName: 'Super Admin',
+            active: true,
+          };
+        } catch (err) {
+          handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
+        }
+      }
+    } else if (!profile.active && profile.roleId === 'pending' && pendingInvite) {
+      // Claim pending invite if user had signed up earlier before being invited
+      const assignedBiz = pendingInvite.businessId || '';
+      try {
+        await updateDoc(userRef, {
+          platformRole: pendingInvite.platformRole,
+          roleId: pendingInvite.roleId,
+          roleName: pendingInvite.roleName || pendingInvite.roleId,
+          businessId: assignedBiz,
+          orgId: assignedBiz || 'pending',
+          active: true,
+          updatedAt: serverTimestamp(),
+        });
+        await updateDoc(doc(db, 'user_invites', pendingInvite.id), {
+          status: 'claimed',
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+        profile = {
+          ...profile,
+          platformRole: pendingInvite.platformRole,
+          roleId: pendingInvite.roleId,
+          roleName: pendingInvite.roleName || pendingInvite.roleId,
+          businessId: assignedBiz,
+          orgId: assignedBiz || 'pending',
+          active: true,
+        };
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
+      }
+    } else {
+      // Normalize legacy user fields in memory
+      const inferredPlatformRole: PlatformRole =
+        profile.platformRole || (profile.roleId === 'admin' ? 'business_admin' : 'staff');
+      const inferredBizId =
+        profile.businessId !== undefined
+          ? profile.businessId
+          : profile.orgId && profile.orgId !== 'pending' && profile.orgId !== 'platform'
+          ? profile.orgId
+          : '';
+      profile = {
+        ...profile,
+        platformRole: inferredPlatformRole,
+        businessId: inferredBizId,
+      };
+    }
+  }
+
+  // Ensure /admins/{uid} marker exists for Super Admin (never seed fake business profile!)
   if (isBootstrapAdmin) {
     try {
       const aSnap = await getDoc(adminRef);
@@ -166,37 +329,8 @@ export async function ensureSystemBootstrap(uid: string, email: string, displayN
           createdAt: serverTimestamp(),
         });
       }
-      // Seed default roles if missing
-      for (const r of DEFAULT_ROLES) {
-        const rRef = doc(db, 'roles', r.id);
-        const rSnap = await getDoc(rRef);
-        if (!rSnap.exists()) {
-          await setDoc(rRef, { ...r, updatedAt: serverTimestamp() });
-        }
-      }
-      // Seed default settings sections if missing
-      const sections: Array<[string, Record<string, unknown>]> = [
-        ['profile', DEFAULT_BUSINESS_PROFILE as unknown as Record<string, unknown>],
-        ['invoice', DEFAULT_INVOICE_SETTINGS as unknown as Record<string, unknown>],
-        ['notifications', DEFAULT_NOTIFICATION_SETTINGS as unknown as Record<string, unknown>],
-        ['fields', DEFAULT_FIELD_CONFIG as unknown as Record<string, unknown>],
-        ['masters_config', DEFAULT_MASTERS_CONFIG as unknown as Record<string, unknown>],
-      ];
-      for (const [sec, data] of sections) {
-        const sRef = doc(db, 'business_settings', sec);
-        const sSnap = await getDoc(sRef);
-        if (!sSnap.exists()) {
-          await setDoc(sRef, {
-            orgId: ORG_ID,
-            section: sec,
-            data,
-            updatedBy: uid,
-            updatedAt: serverTimestamp(),
-          });
-        }
-      }
     } catch (err) {
-      console.warn('Bootstrap seed warning:', err);
+      console.warn('Super Admin registry check warning:', err);
     }
   }
 
@@ -204,36 +338,400 @@ export async function ensureSystemBootstrap(uid: string, email: string, displayN
 }
 
 // =========================================================================
+// Business Provisioning, Setup Wizard & Invites (Multi-Tenant Isolation)
+// =========================================================================
+export async function seedBusinessDefaults(
+  businessId: string,
+  profileData: BusinessProfileSettings,
+  invoiceData: InvoiceSettings,
+  actorUid: string
+) {
+  const sections: Array<[string, Record<string, unknown>]> = [
+    ['profile', profileData as unknown as Record<string, unknown>],
+    ['invoice', invoiceData as unknown as Record<string, unknown>],
+    ['notifications', DEFAULT_NOTIFICATION_SETTINGS as unknown as Record<string, unknown>],
+    ['fields', DEFAULT_FIELD_CONFIG as unknown as Record<string, unknown>],
+    ['masters_config', DEFAULT_MASTERS_CONFIG as unknown as Record<string, unknown>],
+  ];
+
+  for (const [sec, data] of sections) {
+    const refDoc = doc(db, 'business_settings', settingsDocId(businessId, sec));
+    await setDoc(refDoc, {
+      orgId: businessId,
+      section: sec,
+      data,
+      updatedBy: actorUid,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  const defaultRoles = createDefaultRolesForOrg(businessId);
+  for (const r of defaultRoles) {
+    const rRef = doc(db, 'roles', roleDocId(businessId, r.id));
+    const rSnap = await getDoc(rRef);
+    if (!rSnap.exists()) {
+      await setDoc(rRef, {
+        ...r,
+        id: roleDocId(businessId, r.id),
+        roleKey: r.id,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  }
+}
+
+export async function createBusinessRecord(input: {
+  id?: string;
+  businessName: string;
+  legalName?: string;
+  businessNameGu?: string;
+  hasGstin: boolean;
+  gstin?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  fiscalYear?: string;
+  setupCompleted?: boolean;
+  ownerUid?: string;
+}): Promise<string> {
+  const actor = getCurrentActor();
+  const businessName = input.businessName.trim().slice(0, 160);
+  if (!businessName) throw new Error('Business name is required.');
+
+  const cleanGstin = input.hasGstin ? (input.gstin || '').trim().toUpperCase().slice(0, 32) : '';
+  if (input.hasGstin && !cleanGstin) {
+    throw new Error('GSTIN is required when GST registration is enabled.');
+  }
+
+  const bizId = (input.id || genId('biz')).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+  const fiscalYear = (input.fiscalYear || getCurrentFiscalYearLabel()).trim().slice(0, 24);
+  const setupCompleted = Boolean(input.setupCompleted);
+
+  const docPayload: Omit<BusinessDoc, 'id'> = {
+    businessName,
+    legalName: (input.legalName || '').trim().slice(0, 180),
+    businessNameGu: (input.businessNameGu || '').trim().slice(0, 180),
+    hasGstin: Boolean(input.hasGstin),
+    gstin: cleanGstin,
+    address: (input.address || '').trim().slice(0, 400),
+    phone: (input.phone || '').trim().slice(0, 32),
+    email: (input.email || '').trim().slice(0, 160),
+    fiscalYear,
+    currency: 'INR',
+    timezone: 'Asia/Kolkata',
+    logoUrl: '',
+    setupCompleted,
+    status: 'active',
+    ownerUid: (input.ownerUid || '').trim().slice(0, 128),
+    createdBy: actor.uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'businesses', bizId), docPayload);
+    const profileSettings: BusinessProfileSettings = {
+      ...createEmptyBusinessProfile(),
+      businessName,
+      legalName: docPayload.legalName,
+      businessNameGu: docPayload.businessNameGu || '',
+      hasGstin: docPayload.hasGstin,
+      gstin: cleanGstin,
+      address: docPayload.address || '',
+      phone: docPayload.phone || '',
+      email: docPayload.email || '',
+      fiscalYear,
+    };
+    await seedBusinessDefaults(
+      bizId,
+      profileSettings,
+      { ...DEFAULT_INVOICE_SETTINGS, senderEmailLabel: docPayload.email || '' },
+      actor.uid
+    );
+    await recordAuditLog({
+      action: 'create',
+      module: 'businesses',
+      recordId: bizId,
+      summary: `Created business ${businessName} (${bizId})`,
+    });
+    return bizId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `businesses/${bizId}`);
+  }
+}
+
+export async function updateBusinessStatus(
+  businessId: string,
+  updates: Partial<Pick<BusinessDoc, 'businessName' | 'legalName' | 'businessNameGu' | 'hasGstin' | 'gstin' | 'address' | 'phone' | 'email' | 'fiscalYear' | 'status' | 'setupCompleted' | 'ownerUid'>>
+) {
+  try {
+    await updateDoc(doc(db, 'businesses', businessId), {
+      ...updates,
+      updatedAt: serverTimestamp(),
+    });
+    await recordAuditLog({
+      action: 'update',
+      module: 'businesses',
+      recordId: businessId,
+      summary: `Updated business ${businessId}`,
+      updatedValue: updates as Record<string, unknown>,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `businesses/${businessId}`);
+  }
+}
+
+export async function completeBusinessSetup(input: {
+  existingBusinessId?: string;
+  businessName: string;
+  legalName?: string;
+  businessNameGu?: string;
+  hasGstin: boolean;
+  gstin?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  fiscalYear: string;
+  invoicePrefix: string;
+  grnPrefix: string;
+  receiptPrefix: string;
+  voucherPrefix: string;
+  defaultGstRate: number;
+  defaultPaymentTermsDays: number;
+  termsAndConditions: string;
+}): Promise<string> {
+  const actor = getCurrentActor();
+  const businessName = input.businessName.trim().slice(0, 160);
+  if (!businessName) throw new Error('Business name is required.');
+
+  const cleanGstin = input.hasGstin ? (input.gstin || '').trim().toUpperCase().slice(0, 32) : '';
+  if (input.hasGstin && !cleanGstin) {
+    throw new Error('Please enter GSTIN or turn off GST registration.');
+  }
+
+  const bizId = (input.existingBusinessId || genId('biz')).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+  const bizRef = doc(db, 'businesses', bizId);
+  const existingBiz = await getDoc(bizRef);
+
+  const profileSettings: BusinessProfileSettings = {
+    ...createEmptyBusinessProfile(),
+    businessName,
+    legalName: (input.legalName || '').trim().slice(0, 180),
+    businessNameGu: (input.businessNameGu || '').trim().slice(0, 180),
+    hasGstin: Boolean(input.hasGstin),
+    gstin: cleanGstin,
+    address: (input.address || '').trim().slice(0, 400),
+    phone: (input.phone || '').trim().slice(0, 32),
+    email: (input.email || '').trim().slice(0, 160),
+    fiscalYear: (input.fiscalYear || getCurrentFiscalYearLabel()).trim().slice(0, 24),
+  };
+
+  const invoiceSettings: InvoiceSettings = {
+    ...DEFAULT_INVOICE_SETTINGS,
+    invoicePrefix: (input.invoicePrefix || 'INV-2026-').trim().slice(0, 24),
+    grnPrefix: (input.grnPrefix || 'GRN-2026-').trim().slice(0, 24),
+    receiptPrefix: (input.receiptPrefix || 'RCP-2026-').trim().slice(0, 24),
+    voucherPrefix: (input.voucherPrefix || 'VCH-2026-').trim().slice(0, 24),
+    defaultGstRate: Math.max(0, Math.min(28, Number(input.defaultGstRate || 0))),
+    defaultPaymentTermsDays: Math.max(0, Number(input.defaultPaymentTermsDays || 0)),
+    termsAndConditions: (input.termsAndConditions || '').trim().slice(0, 500),
+    senderEmailLabel: profileSettings.email,
+  };
+
+  try {
+    if (existingBiz.exists()) {
+      await updateDoc(bizRef, {
+        businessName: profileSettings.businessName,
+        legalName: profileSettings.legalName,
+        businessNameGu: profileSettings.businessNameGu,
+        hasGstin: profileSettings.hasGstin,
+        gstin: profileSettings.gstin,
+        address: profileSettings.address,
+        phone: profileSettings.phone,
+        email: profileSettings.email,
+        fiscalYear: profileSettings.fiscalYear,
+        setupCompleted: true,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(bizRef, {
+        businessName: profileSettings.businessName,
+        legalName: profileSettings.legalName,
+        businessNameGu: profileSettings.businessNameGu,
+        hasGstin: profileSettings.hasGstin,
+        gstin: profileSettings.gstin,
+        address: profileSettings.address,
+        phone: profileSettings.phone,
+        email: profileSettings.email,
+        fiscalYear: profileSettings.fiscalYear,
+        currency: 'INR',
+        timezone: 'Asia/Kolkata',
+        logoUrl: '',
+        setupCompleted: true,
+        status: 'active',
+        ownerUid: actor.uid,
+        createdBy: actor.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await seedBusinessDefaults(bizId, profileSettings, invoiceSettings, actor.uid);
+
+    if (!input.existingBusinessId) {
+      await updateDoc(doc(db, 'users', actor.uid), {
+        businessId: bizId,
+        orgId: bizId,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await recordAuditLog({
+      action: 'setup',
+      module: 'businesses',
+      recordId: bizId,
+      summary: `Completed business setup for ${profileSettings.businessName}`,
+    });
+
+    return bizId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `businesses/${bizId}`);
+  }
+}
+
+export async function inviteUserByEmail(input: {
+  email: string;
+  displayName?: string;
+  platformRole: 'business_admin' | 'staff';
+  roleId: string;
+  roleName?: string;
+  businessId: string;
+  callerPlatformRole: PlatformRole;
+  callerBusinessId: string;
+}): Promise<string> {
+  const actor = getCurrentActor();
+  const normalizedEmail = input.email.trim().toLowerCase();
+  if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizedEmail)) {
+    throw new Error('Please enter a valid email address.');
+  }
+
+  // Enforce strict Super Admin / Business Admin hierarchy
+  if (input.callerPlatformRole !== 'super_admin') {
+    if (input.callerPlatformRole !== 'business_admin' || !input.callerBusinessId) {
+      throw new Error('Only Super Admin or Business Admin can invite users.');
+    }
+    if (input.platformRole !== 'staff') {
+      throw new Error('Business Admins can only invite Staff users (never Admin or Super Admin).');
+    }
+    if (input.roleId === 'super_admin' || input.roleId === 'admin') {
+      throw new Error('Business Admins cannot assign Super Admin or Business Admin roles.');
+    }
+    if (input.businessId !== input.callerBusinessId) {
+      throw new Error('Business Admins can only invite users to their own assigned business.');
+    }
+  }
+
+  if (input.platformRole === 'staff' && !input.businessId) {
+    throw new Error('A business assignment is required for Staff users.');
+  }
+
+  const docId = inviteDocId(normalizedEmail);
+  const payload: Omit<UserInvite, 'id'> = {
+    email: normalizedEmail.slice(0, 160),
+    displayName: (input.displayName || '').trim().slice(0, 120),
+    platformRole: input.platformRole,
+    roleId: input.roleId.slice(0, 64),
+    roleName: (input.roleName || input.roleId).slice(0, 80),
+    businessId: (input.businessId || '').slice(0, 64),
+    status: 'pending',
+    invitedBy: actor.uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'user_invites', docId), payload);
+    await recordAuditLog({
+      action: 'invite',
+      module: 'users',
+      recordId: docId,
+      summary: `Invited ${normalizedEmail} as ${input.platformRole} (${input.roleId})`,
+    });
+    return docId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `user_invites/${docId}`);
+  }
+}
+
+export async function deleteUserInvite(inviteId: string) {
+  try {
+    await deleteDoc(doc(db, 'user_invites', inviteId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `user_invites/${inviteId}`);
+  }
+}
+
+// =========================================================================
 // Settings & RBAC Operations
 // =========================================================================
 export async function saveSettingsSection(section: string, data: Record<string, unknown>) {
   const actor = getCurrentActor();
+  const orgId = requireActiveOrgId();
+  const docId = settingsDocId(orgId, section);
   try {
-    await setDoc(doc(db, 'business_settings', section), {
-      orgId: ORG_ID,
+    await setDoc(doc(db, 'business_settings', docId), {
+      orgId,
       section,
       data,
       updatedBy: actor.uid,
       updatedAt: serverTimestamp(),
     });
+    if (section === 'profile') {
+      const p = data as Partial<BusinessProfileSettings>;
+      const bizSnap = await getDoc(doc(db, 'businesses', orgId));
+      if (bizSnap.exists()) {
+        await updateDoc(doc(db, 'businesses', orgId), {
+          businessName: String(p.businessName || '').trim().slice(0, 160),
+          legalName: String(p.legalName || '').trim().slice(0, 180),
+          businessNameGu: String(p.businessNameGu || '').trim().slice(0, 180),
+          hasGstin: Boolean(p.hasGstin ?? Boolean(p.gstin)),
+          gstin: String(p.gstin || '').trim().toUpperCase().slice(0, 32),
+          address: String(p.address || '').trim().slice(0, 400),
+          phone: String(p.phone || '').trim().slice(0, 32),
+          email: String(p.email || '').trim().slice(0, 160),
+          fiscalYear: String(p.fiscalYear || getCurrentFiscalYearLabel()).trim().slice(0, 24),
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+    }
     await recordAuditLog({
       action: 'settings_update',
       module: 'settings',
-      recordId: section,
+      recordId: docId,
       summary: `Updated business settings section: ${section}`,
       updatedValue: data,
     });
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `business_settings/${section}`);
+    handleFirestoreError(err, OperationType.WRITE, `business_settings/${docId}`);
   }
 }
 
 export async function saveRoleConfig(role: RoleDoc) {
-  const safeId = role.id.toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 64);
+  const orgId = requireActiveOrgId();
+  const rawKey = (role.roleKey || role.id)
+    .replace(`${orgId}__`, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '_')
+    .slice(0, 40);
+  if (rawKey === 'super_admin') {
+    throw new Error('Super Admin role cannot be modified inside a business workspace.');
+  }
+  const docId = roleDocId(orgId, rawKey);
   try {
     const payload = {
-      id: safeId,
-      orgId: ORG_ID,
+      id: docId,
+      orgId,
+      roleKey: rawKey,
       name: role.name.slice(0, 80),
       nameGu: (role.nameGu || '').slice(0, 120),
       description: (role.description || '').slice(0, 300),
@@ -243,36 +741,69 @@ export async function saveRoleConfig(role: RoleDoc) {
       fieldOverrides: role.fieldOverrides || {},
       updatedAt: serverTimestamp(),
     };
-    await setDoc(doc(db, 'roles', safeId), payload);
+    await setDoc(doc(db, 'roles', docId), payload);
     await recordAuditLog({
       action: 'update',
       module: 'settings',
-      recordId: safeId,
+      recordId: docId,
       summary: `Saved role permission matrix for ${role.name}`,
-      updatedValue: { roleId: safeId, sensitiveRules: role.sensitiveRules },
+      updatedValue: { roleId: docId, sensitiveRules: role.sensitiveRules },
     });
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `roles/${safeId}`);
+    handleFirestoreError(err, OperationType.WRITE, `roles/${docId}`);
   }
 }
 
 export async function updateUserAccount(
   targetUid: string,
-  updates: { displayName?: string; phone?: string; roleId?: string; roleName?: string; active?: boolean; language?: 'en' | 'gu' },
-  isAdminAction: boolean
+  updates: {
+    displayName?: string;
+    phone?: string;
+    roleId?: string;
+    roleName?: string;
+    platformRole?: PlatformRole;
+    businessId?: string;
+    orgId?: string;
+    active?: boolean;
+    language?: 'en' | 'gu';
+  },
+  isAdminAction: boolean,
+  callerContext?: { callerPlatformRole?: PlatformRole; callerBusinessId?: string }
 ) {
   const actor = getCurrentActor();
+  if (isAdminAction && targetUid === actor.uid) {
+    if (updates.active === false || updates.roleId !== undefined || updates.platformRole !== undefined) {
+      throw new Error('You cannot demote or deactivate your own administrator account.');
+    }
+  }
+
+  if (isAdminAction && callerContext?.callerPlatformRole === 'business_admin') {
+    if (updates.platformRole === 'super_admin' || updates.platformRole === 'business_admin') {
+      throw new Error('Business Admins cannot assign Super Admin or Business Admin roles.');
+    }
+    if (updates.roleId === 'super_admin' || updates.roleId === 'admin') {
+      throw new Error('Business Admins cannot promote users to Admin or Super Admin.');
+    }
+    if (updates.businessId !== undefined && updates.businessId !== callerContext.callerBusinessId) {
+      throw new Error('Business Admins can only manage users within their own assigned business.');
+    }
+  }
+
   try {
     const userRef = doc(db, 'users', targetUid);
     const payload: Record<string, unknown> = {
       ...updates,
       updatedAt: serverTimestamp(),
     };
+    if (updates.businessId !== undefined && updates.orgId === undefined) {
+      payload.orgId = updates.businessId || 'pending';
+    }
     await updateDoc(userRef, payload);
 
-    if (isAdminAction && updates.roleId !== undefined) {
+    // /admins/{uid} is strictly for Platform Super Admins only
+    if (isAdminAction && callerContext?.callerPlatformRole === 'super_admin' && updates.platformRole !== undefined) {
       const adminRef = doc(db, 'admins', targetUid);
-      if (updates.roleId === 'admin' && updates.active !== false) {
+      if (updates.platformRole === 'super_admin' && updates.active !== false) {
         const snap = await getDoc(userRef);
         const email = (snap.data()?.email as string) || '';
         await setDoc(adminRef, {
@@ -289,7 +820,7 @@ export async function updateUserAccount(
       action: 'update',
       module: 'users',
       recordId: targetUid,
-      summary: `Updated user account ${targetUid} (${updates.roleId || 'profile'})`,
+      summary: `Updated user account ${targetUid} (${updates.roleId || updates.platformRole || 'profile'})`,
       updatedValue: updates as Record<string, unknown>,
     });
   } catch (err) {
@@ -313,7 +844,7 @@ export async function createVendor(input: {
   const id = genId('vnd');
   const opening = Number(input.openingBalance || 0);
   const payload = {
-    orgId: ORG_ID,
+    orgId: requireActiveOrgId(),
     name: input.name.trim().slice(0, 150),
     phone: input.phone.trim().slice(0, 32),
     email: (input.email || '').trim().slice(0, 160),
@@ -376,7 +907,7 @@ export async function createCustomer(input: {
   const id = genId('cus');
   const opening = Number(input.openingBalance || 0);
   const payload = {
-    orgId: ORG_ID,
+    orgId: requireActiveOrgId(),
     name: input.name.trim().slice(0, 150),
     phone: input.phone.trim().slice(0, 32),
     email: (input.email || '').trim().slice(0, 160),
@@ -441,7 +972,7 @@ export async function createProduct(input: {
   try {
     const batch = writeBatch(db);
     const prodPayload = {
-      orgId: ORG_ID,
+      orgId: requireActiveOrgId(),
       name: input.name.trim().slice(0, 180),
       sku: input.sku.trim().toUpperCase().slice(0, 64),
       hsn: (input.hsn || '').trim().slice(0, 32),
@@ -464,7 +995,7 @@ export async function createProduct(input: {
     if (openingInBase > 0) {
       const movId = genId('mov');
       batch.set(doc(db, 'inventory_movements', movId), {
-        orgId: ORG_ID,
+        orgId: requireActiveOrgId(),
         productId: id,
         productName: prodPayload.name,
         movementType: 'opening',
@@ -524,7 +1055,7 @@ export async function createWorker(input: {
   const actor = getCurrentActor();
   const id = genId('wrk');
   const payload = {
-    orgId: ORG_ID,
+    orgId: requireActiveOrgId(),
     code: input.code.trim().toUpperCase().slice(0, 32),
     name: input.name.trim().slice(0, 140),
     phone: (input.phone || '').trim().slice(0, 32),
@@ -601,7 +1132,7 @@ export async function recordStockAdjustment(input: {
 
       tx.update(prodRef, { currentStock: stockAfter, updatedAt: serverTimestamp() });
       tx.set(doc(db, 'stock_adjustments', adjId), {
-        orgId: ORG_ID,
+        orgId: requireActiveOrgId(),
         productId: input.productId,
         productName: prod.name,
         adjustmentDate: input.adjustmentDate,
@@ -612,7 +1143,7 @@ export async function recordStockAdjustment(input: {
         createdAt: serverTimestamp(),
       });
       tx.set(doc(db, 'inventory_movements', movId), {
-        orgId: ORG_ID,
+        orgId: requireActiveOrgId(),
         productId: input.productId,
         productName: prod.name,
         movementType: 'adjustment',
@@ -658,8 +1189,9 @@ export async function uploadPurchaseBillFile(file: File): Promise<{ url: string;
   if (file.size > 5 * 1024 * 1024) {
     throw new Error('Attachment must be 5 MB or smaller.');
   }
+  const orgId = requireActiveOrgId();
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-  const storageRef = ref(storage, `orgs/main/purchase_bills/${Date.now()}_${safeName}`);
+  const storageRef = ref(storage, `orgs/${orgId}/purchase_bills/${Date.now()}_${safeName}`);
   await uploadBytes(storageRef, file, { contentType: file.type });
   const url = await getDownloadURL(storageRef);
   return { url, name: file.name };
@@ -700,7 +1232,7 @@ export async function createPurchaseTransaction(input: {
       if (!vendorSnap.exists()) throw new Error('Selected vendor does not exist.');
       const vendor = vendorSnap.data() as Vendor;
 
-      const counterRef = doc(db, 'invoice_counters', 'purchases');
+      const counterRef = doc(db, 'invoice_counters', counterDocId(requireActiveOrgId(), 'purchases'));
       const counterSnap = await tx.get(counterRef);
       const nextNum = counterSnap.exists() ? Number(counterSnap.data().lastNumber || 0) + 1 : 1;
       generatedGrn = `${input.grnPrefix || 'GRN-2026-'}${String(nextNum).padStart(4, '0')}`;
@@ -760,7 +1292,7 @@ export async function createPurchaseTransaction(input: {
 
       // Writes
       tx.set(counterRef, {
-        orgId: ORG_ID,
+        orgId: requireActiveOrgId(),
         prefix: input.grnPrefix || 'GRN-2026-',
         lastNumber: nextNum,
         fiscalYear: input.fiscalYear || 'FY 2026-27',
@@ -768,7 +1300,7 @@ export async function createPurchaseTransaction(input: {
       });
 
       tx.set(doc(db, 'purchases', purchaseId), {
-        orgId: ORG_ID,
+        orgId: requireActiveOrgId(),
         grnNumber: generatedGrn,
         billNumber: (input.billNumber || '').trim().slice(0, 64),
         purchaseDate: input.purchaseDate,
@@ -803,7 +1335,7 @@ export async function createPurchaseTransaction(input: {
 
         const movId = genId('mov');
         tx.set(doc(db, 'inventory_movements', movId), {
-          orgId: ORG_ID,
+          orgId: requireActiveOrgId(),
           productId: item.productId,
           productName: item.productName,
           movementType: 'purchase',
@@ -887,7 +1419,7 @@ export async function reversePurchaseTransaction(purchaseId: string, reason: str
         runningStock.set(item.productId, after);
         const movId = genId('mov');
         tx.set(doc(db, 'inventory_movements', movId), {
-          orgId: ORG_ID,
+          orgId: requireActiveOrgId(),
           productId: item.productId,
           productName: item.productName,
           movementType: 'purchase_reversal',
@@ -1045,7 +1577,7 @@ export async function dispatchInvoiceEmail(params: {
       });
     } else {
       await setDoc(jobRef, {
-        orgId: ORG_ID,
+        orgId: requireActiveOrgId(),
         saleId: sale.id,
         invoiceNumber: sale.invoiceNumber,
         recipientEmail: recipient.slice(0, 160),
@@ -1111,7 +1643,7 @@ export async function createSaleTransaction(input: {
       if (!custSnap.exists()) throw new Error('Selected customer does not exist.');
       const customer = custSnap.data() as Customer;
 
-      const counterRef = doc(db, 'invoice_counters', 'sales');
+      const counterRef = doc(db, 'invoice_counters', counterDocId(requireActiveOrgId(), 'sales'));
       const counterSnap = await tx.get(counterRef);
       const nextNum = counterSnap.exists() ? Number(counterSnap.data().lastNumber || 0) + 1 : 1;
       const invoiceNumber = `${input.invoiceSettings.invoicePrefix || 'INV-2026-'}${String(nextNum).padStart(4, '0')}`;
@@ -1183,7 +1715,7 @@ export async function createSaleTransaction(input: {
         remaining <= 0.009 ? 'paid' : received > 0 ? 'partial' : 'unpaid';
 
       tx.set(counterRef, {
-        orgId: ORG_ID,
+        orgId: requireActiveOrgId(),
         prefix: input.invoiceSettings.invoicePrefix || 'INV-2026-',
         lastNumber: nextNum,
         fiscalYear: input.profile.fiscalYear || 'FY 2026-27',
@@ -1191,7 +1723,7 @@ export async function createSaleTransaction(input: {
       });
 
       const saleDocData = {
-        orgId: ORG_ID,
+        orgId: requireActiveOrgId(),
         invoiceNumber,
         saleDate: input.saleDate,
         dueDate: input.dueDate || input.saleDate,
@@ -1233,7 +1765,7 @@ export async function createSaleTransaction(input: {
 
         const movId = genId('mov');
         tx.set(doc(db, 'inventory_movements', movId), {
-          orgId: ORG_ID,
+          orgId: requireActiveOrgId(),
           productId: item.productId,
           productName: item.productName,
           movementType: 'sale',
@@ -1351,7 +1883,7 @@ export async function reverseSaleTransaction(saleId: string, reason: string) {
         runningStock.set(item.productId, after);
         const movId = genId('mov');
         tx.set(doc(db, 'inventory_movements', movId), {
-          orgId: ORG_ID,
+          orgId: requireActiveOrgId(),
           productId: item.productId,
           productName: item.productName,
           movementType: 'sale_reversal',
@@ -1434,7 +1966,7 @@ export async function recordCustomerPayment(input: {
       if (!custSnap.exists()) throw new Error('Customer not found.');
       const customer = custSnap.data() as Customer;
 
-      const counterRef = doc(db, 'invoice_counters', 'receipts');
+      const counterRef = doc(db, 'invoice_counters', counterDocId(requireActiveOrgId(), 'receipts'));
       const counterSnap = await tx.get(counterRef);
       const nextNum = counterSnap.exists() ? Number(counterSnap.data().lastNumber || 0) + 1 : 1;
       receiptNumber = `${input.invoiceSettings.receiptPrefix || 'RCP-2026-'}${String(nextNum).padStart(4, '0')}`;
@@ -1489,7 +2021,7 @@ export async function recordCustomerPayment(input: {
       }
 
       tx.set(counterRef, {
-        orgId: ORG_ID,
+        orgId: requireActiveOrgId(),
         prefix: input.invoiceSettings.receiptPrefix || 'RCP-2026-',
         lastNumber: nextNum,
         fiscalYear: input.profile.fiscalYear || 'FY 2026-27',
@@ -1497,7 +2029,7 @@ export async function recordCustomerPayment(input: {
       });
 
       tx.set(payRef, {
-        orgId: ORG_ID,
+        orgId: requireActiveOrgId(),
         receiptNumber,
         customerId: input.customerId,
         customerName: customer.name,
@@ -1582,7 +2114,7 @@ export async function recordVendorPayment(input: {
       if (!vendorSnap.exists()) throw new Error('Vendor not found.');
       const vendor = vendorSnap.data() as Vendor;
 
-      const counterRef = doc(db, 'invoice_counters', 'vouchers');
+      const counterRef = doc(db, 'invoice_counters', counterDocId(requireActiveOrgId(), 'vouchers'));
       const counterSnap = await tx.get(counterRef);
       const nextNum = counterSnap.exists() ? Number(counterSnap.data().lastNumber || 0) + 1 : 1;
       voucherNumber = `${input.voucherPrefix || 'VCH-2026-'}${String(nextNum).padStart(4, '0')}`;
@@ -1628,7 +2160,7 @@ export async function recordVendorPayment(input: {
       }
 
       tx.set(counterRef, {
-        orgId: ORG_ID,
+        orgId: requireActiveOrgId(),
         prefix: input.voucherPrefix || 'VCH-2026-',
         lastNumber: nextNum,
         fiscalYear: input.fiscalYear || 'FY 2026-27',
@@ -1636,7 +2168,7 @@ export async function recordVendorPayment(input: {
       });
 
       tx.set(payRef, {
-        orgId: ORG_ID,
+        orgId: requireActiveOrgId(),
         voucherNumber,
         vendorId: input.vendorId,
         vendorName: vendor.name,
@@ -1711,7 +2243,7 @@ export async function createWorkerEntry(input: {
       const worker = wrkSnap.data() as Worker;
 
       tx.set(doc(db, 'worker_entries', entryId), {
-        orgId: ORG_ID,
+        orgId: requireActiveOrgId(),
         entryDate: input.entryDate,
         shift: (input.shift || 'Shift A (Day)').slice(0, 40),
         workerId: input.workerId,
@@ -1820,14 +2352,14 @@ export async function recordWorkerPayment(input: {
       if (!wrkSnap.exists()) throw new Error('Worker not found.');
       const worker = wrkSnap.data() as Worker;
 
-      const counterRef = doc(db, 'invoice_counters', 'worker_slips');
+      const counterRef = doc(db, 'invoice_counters', counterDocId(requireActiveOrgId(), 'worker_slips'));
       const counterSnap = await tx.get(counterRef);
       const nextNum = counterSnap.exists() ? Number(counterSnap.data().lastNumber || 0) + 1 : 1;
       const prefix = input.paymentType === 'advance' ? 'ADV-' : 'WAG-';
       slipNumber = `${prefix}${String(nextNum).padStart(4, '0')}`;
 
       tx.set(counterRef, {
-        orgId: ORG_ID,
+        orgId: requireActiveOrgId(),
         prefix: 'SLP-',
         lastNumber: nextNum,
         fiscalYear: 'FY 2026-27',
@@ -1835,7 +2367,7 @@ export async function recordWorkerPayment(input: {
       });
 
       tx.set(payRef, {
-        orgId: ORG_ID,
+        orgId: requireActiveOrgId(),
         slipNumber,
         workerId: input.workerId,
         workerName: worker.name,
@@ -1882,7 +2414,7 @@ export async function recordWorkerPayment(input: {
 // Optional Admin-Only Sample Test Data Seeder (Never runs automatically)
 // =========================================================================
 export async function seedSampleTestData(profile: BusinessProfileSettings, invoiceSettings: InvoiceSettings) {
-  const existingProducts = await getDocs(query(collection(db, 'products'), where('orgId', '==', ORG_ID)));
+  const existingProducts = await getDocs(query(collection(db, 'products'), where('orgId', '==', requireActiveOrgId())));
   if (existingProducts.size > 0) {
     throw new Error('Workspace already has live records. Test data seeder only runs on an empty catalog.');
   }

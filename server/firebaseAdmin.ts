@@ -70,3 +70,67 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<DecodedIdT
   const app = getAdminApp();
   return getAuth(app).verifyIdToken(idToken);
 }
+
+export interface VerifiedUserAuthorization {
+  active: boolean;
+  platformRole: string;
+  businessId: string;
+  roleId: string;
+}
+
+const BOOTSTRAP_ADMIN_EMAIL = 'kanzariyavishal403@gmail.com';
+
+/**
+ * Verifies caller's active status and business authorization from Firestore using
+ * their own verified Firebase ID token (zero service-account key required).
+ */
+export async function fetchVerifiedUserAuthorization(
+  idToken: string,
+  decoded: DecodedIdToken
+): Promise<VerifiedUserAuthorization> {
+  if ((decoded.email || '').toLowerCase() === BOOTSTRAP_ADMIN_EMAIL) {
+    return { active: true, platformRole: 'super_admin', businessId: '', roleId: 'super_admin' };
+  }
+
+  const cfg = loadFirebaseConfig();
+  const projectId = process.env.FIREBASE_PROJECT_ID || cfg.projectId || 'mama-business-management';
+  const databaseId = cfg.firestoreDatabaseId || '(default)';
+  const baseUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents`;
+
+  // Check /admins/{uid} first
+  try {
+    const adminRes = await fetch(`${baseUrl}/admins/${encodeURIComponent(decoded.uid)}`, {
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    if (adminRes.ok) {
+      return { active: true, platformRole: 'super_admin', businessId: '', roleId: 'super_admin' };
+    }
+  } catch {
+    // Continue to user doc check
+  }
+
+  const userRes = await fetch(`${baseUrl}/users/${encodeURIComponent(decoded.uid)}`, {
+    headers: { Authorization: `Bearer ${idToken}` },
+  });
+  if (!userRes.ok) {
+    return { active: false, platformRole: 'staff', businessId: '', roleId: 'pending' };
+  }
+
+  const data = (await userRes.json()) as {
+    fields?: {
+      active?: { booleanValue?: boolean };
+      platformRole?: { stringValue?: string };
+      businessId?: { stringValue?: string };
+      orgId?: { stringValue?: string };
+      roleId?: { stringValue?: string };
+    };
+  };
+
+  const f = data.fields || {};
+  const active = Boolean(f.active?.booleanValue);
+  const roleId = f.roleId?.stringValue || 'pending';
+  const platformRole = f.platformRole?.stringValue || (roleId === 'admin' ? 'business_admin' : 'staff');
+  const businessId = f.businessId?.stringValue || (f.orgId?.stringValue !== 'pending' ? f.orgId?.stringValue || '' : '');
+
+  return { active, platformRole, businessId, roleId };
+}

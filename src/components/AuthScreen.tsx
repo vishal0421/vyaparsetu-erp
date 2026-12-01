@@ -22,11 +22,20 @@ export const AccessDeniedBanner: React.FC<{ title?: string; body?: string }> = (
 export const AuthScreen: React.FC = () => {
   const {
     firebaseUser,
+    authError,
+    clearAuthError,
+    profileError,
+    retryBootstrap,
     userProfile,
+    activeBusinessId,
+    activeBusiness,
+    isSuperAdmin,
+    isBusinessAdmin,
     lang,
     setLang,
     t,
     signInWithGoogle,
+    signInWithGoogleRedirect,
     signInWithEmail,
     signUpWithEmail,
     sendResetEmail,
@@ -102,17 +111,73 @@ export const AuthScreen: React.FC = () => {
     );
   }
 
-  // State 2: Verified user whose account is awaiting Admin activation
-  if (firebaseUser && userProfile && !userProfile.active) {
+  // State 1B: Profile bootstrap failed after verified login (show retry instead of silent loop)
+  if (firebaseUser && firebaseUser.emailVerified && profileError) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-red-200 dark:border-red-900/50 rounded-lg p-8 shadow-sm">
+          <div className="w-12 h-12 rounded-lg bg-red-50 dark:bg-red-950/60 text-red-600 flex items-center justify-center mb-4">
+            <ShieldAlert className="w-6 h-6" />
+          </div>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white font-display">
+            {lang === 'gu' ? 'પ્રોફાઇલ લોડ કરવામાં સમસ્યા' : 'Account Initialization Error'}
+          </h1>
+          <p className="mt-2 text-xs text-red-700 dark:text-red-300 leading-relaxed break-words">{profileError}</p>
+          <div className="mt-6 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                setBusy(true);
+                await retryBootstrap();
+                setBusy(false);
+              }}
+              disabled={busy}
+              className="flex-1 py-2 px-4 bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-medium rounded flex items-center justify-center gap-2 disabled:opacity-60"
+            >
+              <RefreshCw className={`w-4 h-4 ${busy ? 'animate-spin' : ''}`} />
+              {lang === 'gu' ? 'ફરી પ્રયાસ કરો' : 'Retry'}
+            </button>
+            <button
+              type="button"
+              onClick={logout}
+              className="py-2 px-4 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-medium rounded hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              {t('logout')}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // State 2: Verified user whose account is awaiting Admin activation or Business assignment
+  if (
+    firebaseUser &&
+    userProfile &&
+    (!userProfile.active ||
+      userProfile.roleId === 'pending' ||
+      (!isSuperAdmin && !isBusinessAdmin && (!activeBusinessId || !activeBusiness)))
+  ) {
+    const awaitingBusiness = userProfile.active && userProfile.roleId !== 'pending' && !activeBusinessId;
     return (
       <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 flex items-center justify-center p-4">
         <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-8 shadow-sm">
           <div className="w-12 h-12 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 flex items-center justify-center mb-4">
             <ShieldAlert className="w-6 h-6" />
           </div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white font-display">{t('pendingApprovalTitle')}</h1>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white font-display">
+            {awaitingBusiness
+              ? lang === 'gu'
+                ? 'વ્યવસાય સોંપણી બાકી છે'
+                : 'Awaiting Business Assignment'
+              : t('pendingApprovalTitle')}
+          </h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-            {t('pendingApprovalBody')}
+            {awaitingBusiness
+              ? lang === 'gu'
+                ? 'તમારું ખાતું સક્રિય છે, પરંતુ હજી સુધી કોઈ વ્યવસાય સાથે જોડાયેલ નથી. સુપર એડમિનનો સંપર્ક કરો.'
+                : 'Your account is active, but no business workspace has been assigned to it yet. Please contact your Super Admin.'
+              : t('pendingApprovalBody')}
           </p>
           <div className="mt-4 p-3 rounded bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 space-y-1">
             <div><span className="font-semibold">Email:</span> {userProfile.email}</div>
@@ -121,13 +186,20 @@ export const AuthScreen: React.FC = () => {
           </div>
           <div className="mt-6 flex items-center gap-2">
             <button
-              onClick={() => window.location.reload()}
-              className="flex-1 py-2 px-4 bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-medium rounded flex items-center justify-center gap-2"
+              type="button"
+              onClick={async () => {
+                setBusy(true);
+                await refreshAuthUser();
+                setBusy(false);
+              }}
+              disabled={busy}
+              className="flex-1 py-2 px-4 bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-medium rounded flex items-center justify-center gap-2 disabled:opacity-60"
             >
-              <RefreshCw className="w-4 h-4" />
-              Check Status
+              <RefreshCw className={`w-4 h-4 ${busy ? 'animate-spin' : ''}`} />
+              {lang === 'gu' ? 'સ્થિતિ તપાસો' : 'Check Status'}
             </button>
             <button
+              type="button"
               onClick={logout}
               className="py-2 px-4 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-medium rounded hover:bg-slate-50 dark:hover:bg-slate-800"
             >
@@ -142,6 +214,7 @@ export const AuthScreen: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    clearAuthError();
     setInfoMsg('');
     setBusy(true);
     try {
@@ -150,10 +223,18 @@ export const AuthScreen: React.FC = () => {
       } else if (mode === 'signup') {
         if (password.length < 6) throw new Error('Password must be at least 6 characters.');
         await signUpWithEmail(name, email, password);
-        setInfoMsg('Account created! Please check your email inbox for the verification link.');
+        setInfoMsg(
+          lang === 'gu'
+            ? 'ખાતું બની ગયું છે! કૃપા કરીને તમારા ઈમેલમાં આવેલી ચકાસણી લિંક ખોલો.'
+            : 'Account created! Please check your email inbox for the verification link.'
+        );
       } else {
         await sendResetEmail(email);
-        setInfoMsg('Password reset link sent to your email.');
+        setInfoMsg(
+          lang === 'gu'
+            ? 'પાસવર્ડ રીસેટ લિંક તમારા ઈમેલ પર મોકલી દેવામાં આવી છે.'
+            : 'Password reset link sent to your email.'
+        );
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Authentication failed.');
@@ -164,6 +245,7 @@ export const AuthScreen: React.FC = () => {
 
   const handleGoogle = async () => {
     setErrorMsg('');
+    clearAuthError();
     setBusy(true);
     try {
       await signInWithGoogle();
@@ -174,13 +256,25 @@ export const AuthScreen: React.FC = () => {
     }
   };
 
+  const handleGoogleRedirect = async () => {
+    setErrorMsg('');
+    clearAuthError();
+    setBusy(true);
+    try {
+      await signInWithGoogleRedirect();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Google Redirect Sign-In failed.');
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 flex flex-col justify-center items-center p-4">
       <div className="w-full max-w-md">
         {/* Top brand + language switch */}
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-2.5">
-            <img src="/icon.svg" alt="VyaparSetu" className="w-9 h-9 rounded-lg" />
+            <img src="/vyaparsetu-logo.png" alt="VyaparSetu" className="w-9 h-9 rounded-lg object-contain shrink-0" />
             <div>
               <div className="text-lg font-bold text-slate-900 dark:text-white leading-tight font-display">
                 {t('appName')}
@@ -222,9 +316,19 @@ export const AuthScreen: React.FC = () => {
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t('signInSubtitle')}</p>
           </div>
 
-          {errorMsg && (
-            <div className="mb-4 p-3 rounded bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
-              {errorMsg}
+          {(errorMsg || authError) && (
+            <div className="mb-4 p-3 rounded bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300 space-y-2">
+              <div>{errorMsg || authError}</div>
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg('');
+                  clearAuthError();
+                }}
+                className="text-[11px] font-semibold underline"
+              >
+                {lang === 'gu' ? 'ફરી પ્રયાસ કરો' : 'Dismiss & Retry'}
+              </button>
             </div>
           )}
           {infoMsg && (
@@ -243,6 +347,16 @@ export const AuthScreen: React.FC = () => {
               >
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
                 {t('continueGoogle')}
+              </button>
+              <button
+                type="button"
+                onClick={handleGoogleRedirect}
+                disabled={busy}
+                className="mt-2 w-full text-center text-[11px] text-slate-500 hover:text-[#2563EB] underline disabled:opacity-60"
+              >
+                {lang === 'gu'
+                  ? 'પોપઅપ ન ખુલે તો Redirect વડે Google સાઇન-ઇન કરો'
+                  : 'Popup blocked? Try Google Redirect Sign-In'}
               </button>
 
               <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
@@ -266,7 +380,7 @@ export const AuthScreen: React.FC = () => {
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Rajesh Patel"
+                    placeholder="Full Name"
                     className="w-full h-9 pl-9 pr-3 text-sm rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-600/15"
                   />
                 </div>

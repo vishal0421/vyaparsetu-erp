@@ -5,12 +5,18 @@ import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { loadFirebaseConfig, verifyFirebaseIdToken } from './server/firebaseAdmin.ts';
+import {
+  fetchVerifiedUserAuthorization,
+  loadFirebaseConfig,
+  verifyFirebaseIdToken,
+  type VerifiedUserAuthorization,
+} from './server/firebaseAdmin.ts';
 import { buildInvoicePdfBuffer, type InvoicePdfPayload } from './server/pdfInvoice.ts';
 import { isSmtpConfigured, sendInvoiceEmail } from './server/emailService.ts';
 
 interface AuthenticatedRequest extends Request {
   user?: DecodedIdToken;
+  authz?: VerifiedUserAuthorization;
 }
 
 const PORT = Number(process.env.PORT || 3000);
@@ -40,10 +46,19 @@ async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextF
       return;
     }
     req.user = decoded;
+    req.authz = await fetchVerifiedUserAuthorization(token, decoded);
     next();
   } catch {
     res.status(401).json({ error: 'Authentication token verification failed.' });
   }
+}
+
+function requireActiveAccount(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  if (!req.authz?.active || req.authz.roleId === 'pending') {
+    res.status(403).json({ error: 'Account is pending administrator activation.' });
+    return;
+  }
+  next();
 }
 
 async function startServer() {
@@ -96,11 +111,14 @@ async function startServer() {
       uid: req.user?.uid,
       email: req.user?.email,
       emailVerified: req.user?.email_verified,
+      active: req.authz?.active ?? false,
+      platformRole: req.authz?.platformRole ?? 'staff',
+      businessId: req.authz?.businessId ?? '',
     });
   });
 
   // Server-side verified PDF invoice generation
-  app.post('/api/invoices/pdf', requireAuth, (req: AuthenticatedRequest, res) => {
+  app.post('/api/invoices/pdf', requireAuth, requireActiveAccount, (req: AuthenticatedRequest, res) => {
     const body = req.body as Partial<InvoicePdfPayload>;
     if (!body?.invoice?.invoiceNumber || !Array.isArray(body?.invoice?.items) || body.invoice.items.length === 0) {
       res.status(400).json({ error: 'Valid invoice header and at least one line item are required.' });
@@ -118,7 +136,7 @@ async function startServer() {
   });
 
   // Server-side automated or manual Invoice PDF email dispatch
-  app.post('/api/invoices/send-email', requireAuth, emailLimiter, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/invoices/send-email', requireAuth, requireActiveAccount, emailLimiter, async (req: AuthenticatedRequest, res) => {
     const body = req.body as Partial<InvoicePdfPayload> & { recipientEmail?: string; forceManual?: boolean };
     const recipient = String(body.recipientEmail || body.invoice?.customerEmail || '').trim();
 

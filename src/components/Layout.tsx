@@ -30,6 +30,9 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   const {
     userProfile,
     activeRole,
+    isSuperAdmin,
+    activeBusiness,
+    selectBusiness,
     activeNav,
     setActiveNav,
     setEntriesTab,
@@ -188,7 +191,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       >
         <div className="h-16 px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-2.5 min-w-0">
-            <img src="/icon.svg" alt="VyaparSetu" className="w-8 h-8 rounded shrink-0" />
+            <img src="/vyaparsetu-logo.png" alt="VyaparSetu" className="w-8 h-8 rounded object-contain shrink-0" />
             {!collapsed && (
               <div className="min-w-0">
                 <div className="text-sm font-bold text-slate-900 dark:text-white truncate font-display">
@@ -251,10 +254,10 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           {!collapsed && (
             <div className="px-3 py-2 rounded bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
               <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 truncate">
-                {businessProfile.businessName}
+                {businessProfile.businessName || activeBusiness?.businessName || 'Business Workspace'}
               </div>
               <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                {businessProfile.fiscalYear} · INR (₹)
+                {businessProfile.fiscalYear || activeBusiness?.fiscalYear} · INR (₹)
               </div>
             </div>
           )}
@@ -263,6 +266,21 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
+        {isSuperAdmin && (
+          <div className="no-print bg-[#0F172A] text-white text-xs px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Super Admin Mode — Viewing{' '}
+              <strong>{businessProfile.businessName || activeBusiness?.businessName || activeBusiness?.id}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => selectBusiness('')}
+              className="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] font-semibold"
+            >
+              Back to Super Admin Console
+            </button>
+          </div>
+        )}
         {/* Offline Warning Banner */}
         {!isOnline && (
           <div className="no-print bg-amber-600 text-white text-xs font-medium px-4 py-2 flex items-center justify-center gap-2">
@@ -275,17 +293,17 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         <header className="no-print sticky top-0 z-30 h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 flex items-center justify-between gap-3">
           {/* Left: Business Identity */}
           <div className="flex items-center gap-3 min-w-0">
-            <img src="/icon.svg" alt="VyaparSetu" className="w-7 h-7 rounded lg:hidden shrink-0" />
+            <img src="/vyaparsetu-logo.png" alt="VyaparSetu" className="w-7 h-7 rounded object-contain lg:hidden shrink-0" />
             <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 max-w-[280px]">
               <Building2 className="w-4 h-4 text-[#2563EB] shrink-0" />
               <div className="min-w-0">
                 <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
                   {lang === 'gu' && businessProfile.businessNameGu
                     ? businessProfile.businessNameGu
-                    : businessProfile.businessName}
+                    : businessProfile.businessName || activeBusiness?.businessName || 'Business Workspace'}
                 </div>
                 <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate font-mono">
-                  {businessProfile.gstin || businessProfile.fiscalYear}
+                  {businessProfile.gstin || businessProfile.fiscalYear || activeBusiness?.fiscalYear}
                 </div>
               </div>
             </div>
@@ -293,7 +311,9 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               <div className="text-sm font-bold text-slate-900 dark:text-white truncate font-display">
                 {t('appName')}
               </div>
-              <div className="text-[10px] text-slate-500 truncate">{businessProfile.businessName}</div>
+              <div className="text-[10px] text-slate-500 truncate">
+                {businessProfile.businessName || activeBusiness?.businessName || ''}
+              </div>
             </div>
           </div>
 

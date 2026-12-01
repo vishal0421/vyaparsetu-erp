@@ -6,6 +6,10 @@ service firebase.storage {
       return request.auth != null && request.auth.token.email_verified == true;
     }
 
+    function isValidOrg(orgId) {
+      return orgId.matches('^[a-zA-Z0-9_\\-]{1,64}$');
+    }
+
     function isValidBillUpload() {
       return request.resource.size > 0
         && request.resource.size <= 5 * 1024 * 1024
@@ -17,14 +21,15 @@ service firebase.storage {
         );
     }
 
-    match /orgs/main/purchase_bills/{fileName} {
-      allow read: if isVerified();
-      allow write: if isVerified() && isValidBillUpload();
+    match /orgs/{orgId}/purchase_bills/{fileName} {
+      allow read: if isVerified() && isValidOrg(orgId);
+      allow write: if isVerified() && isValidOrg(orgId) && isValidBillUpload();
     }
 
-    match /orgs/main/business_logos/{fileName} {
-      allow read: if isVerified();
+    match /orgs/{orgId}/business_logos/{fileName} {
+      allow read: if isVerified() && isValidOrg(orgId);
       allow write: if isVerified()
+        && isValidOrg(orgId)
         && request.resource.size <= 2 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
     }

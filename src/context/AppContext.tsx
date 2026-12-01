@@ -1,30 +1,40 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  browserLocalPersistence,
   createUserWithEmailAndPassword,
+  getRedirectResult,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
+  setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
   type User as FirebaseUser,
 } from 'firebase/auth';
-import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
+import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore';
+import { auth, db, googleProvider, handleFirestoreError, mapFirebaseAuthError, OperationType } from '../firebase';
 import { createTranslator } from '../i18n/translations';
 import {
-  DEFAULT_BUSINESS_PROFILE,
+  createDefaultRolesForOrg,
+  createEmptyBusinessProfile,
   DEFAULT_FIELD_CONFIG,
   DEFAULT_INVOICE_SETTINGS,
   DEFAULT_MASTERS_CONFIG,
   DEFAULT_NOTIFICATION_SETTINGS,
-  DEFAULT_ROLES,
 } from '../services/defaults';
-import { ensureSystemBootstrap, ORG_ID, updateUserAccount } from '../services/erpService';
+import {
+  ensureSystemBootstrap,
+  roleDocId,
+  setActiveOrgId,
+  updateUserAccount,
+} from '../services/erpService';
 import type {
   ActionKey,
   AuditLog,
+  BusinessDoc,
   BusinessProfileSettings,
   Customer,
   CustomerPayment,
@@ -46,6 +56,7 @@ import type {
   Sale,
   SensitiveRules,
   ThemeMode,
+  UserInvite,
   UserProfile,
   Vendor,
   VendorPayment,
@@ -60,20 +71,38 @@ export interface ToastMessage {
   text: string;
 }
 
+const REDIRECT_FLAG_KEY = 'vyaparsetu_google_redirect_pending';
+const REDIRECT_TTL_MS = 2 * 60 * 1000;
+
 interface AppContextValue {
   // Auth & User
   firebaseUser: FirebaseUser | null;
   authLoading: boolean;
+  authError: string;
+  clearAuthError: () => void;
+  profileError: string;
+  retryBootstrap: () => Promise<void>;
   userProfile: UserProfile | null;
   activeRole: RoleDoc | null;
+  isSuperAdmin: boolean;
+  isBusinessAdmin: boolean;
   isAdmin: boolean;
   signInWithGoogle: () => Promise<void>;
+  signInWithGoogleRedirect: () => Promise<void>;
   signInWithEmail: (email: string, pass: string) => Promise<void>;
   signUpWithEmail: (name: string, email: string, pass: string) => Promise<void>;
   sendResetEmail: (email: string) => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
   refreshAuthUser: () => Promise<void>;
   logout: () => Promise<void>;
+  // Multi-Business Context
+  businesses: BusinessDoc[];
+  invites: UserInvite[];
+  activeBusinessId: string;
+  activeBusiness: BusinessDoc | null;
+  businessLoading: boolean;
+  legacyMainDetected: boolean;
+  selectBusiness: (businessId: string) => void;
   // Permissions
   can: (module: ModuleKey, action: ActionKey) => boolean;
   hideSensitive: (rule: keyof SensitiveRules) => boolean;
@@ -125,7 +154,16 @@ const AppContext = createContext<AppContextValue | null>(null);
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState('');
+  const [profileError, setProfileError] = useState('');
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+
+  const [businesses, setBusinesses] = useState<BusinessDoc[]>([]);
+  const [invites, setInvites] = useState<UserInvite[]>([]);
+  const [selectedBusinessId, setSelectedBusinessId] = useState<string>('');
+  const [activeBusinessDoc, setActiveBusinessDoc] = useState<BusinessDoc | null>(null);
+  const [businessLoading, setBusinessLoading] = useState(false);
+  const [legacyMainDetected, setLegacyMainDetected] = useState(false);
 
   const [activeNav, setActiveNav] = useState<PrimaryNav>('dashboard');
   const [entriesTab, setEntriesTab] = useState<EntriesSubTab>('sales');
@@ -144,10 +182,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
 
-  // Live collections
-  const [roles, setRoles] = useState<RoleDoc[]>(DEFAULT_ROLES);
+  // Live collections (scoped strictly to authorized business / platform)
+  const [roles, setRoles] = useState<RoleDoc[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
-  const [businessProfile, setBusinessProfile] = useState<BusinessProfileSettings>(DEFAULT_BUSINESS_PROFILE);
+  const [businessProfile, setBusinessProfile] = useState<BusinessProfileSettings>(createEmptyBusinessProfile);
   const [invoiceSettings, setInvoiceSettings] = useState<InvoiceSettings>(DEFAULT_INVOICE_SETTINGS);
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(DEFAULT_NOTIFICATION_SETTINGS);
   const [fieldConfig, setFieldConfig] = useState<FieldConfigMap>(DEFAULT_FIELD_CONFIG);
@@ -179,6 +217,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
+
+  const clearBusinessState = useCallback(() => {
+    setActiveOrgId('');
+    setSelectedBusinessId('');
+    setActiveBusinessDoc(null);
+    setBusinessLoading(false);
+    setLegacyMainDetected(false);
+    setRoles([]);
+    setBusinessProfile(createEmptyBusinessProfile());
+    setInvoiceSettings(DEFAULT_INVOICE_SETTINGS);
+    setNotificationSettings(DEFAULT_NOTIFICATION_SETTINGS);
+    setFieldConfig(DEFAULT_FIELD_CONFIG);
+    setMastersConfig(DEFAULT_MASTERS_CONFIG);
+    setVendors([]);
+    setCustomers([]);
+    setProducts([]);
+    setWorkers([]);
+    setPurchases([]);
+    setSales([]);
+    setCustomerPayments([]);
+    setVendorPayments([]);
+    setWorkerEntries([]);
+    setWorkerPayments([]);
+    setInventoryMovements([]);
+    setEmailJobs([]);
+  }, []);
+
+  const clearAllSessionState = useCallback(() => {
+    clearBusinessState();
+    setBusinesses([]);
+    setInvites([]);
+    setUsers([]);
+    setAuditLogs([]);
+    setActiveNav('dashboard');
+  }, [clearBusinessState]);
 
   // Sync HTML lang & dark theme class
   useEffect(() => {
@@ -218,21 +291,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const t = useMemo(() => createTranslator(lang), [lang]);
+  const clearAuthError = useCallback(() => setAuthError(''), []);
 
-  // Auth listener
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
-      if (!user) {
-        setUserProfile(null);
-        setAuthLoading(false);
-        return;
-      }
-      if (!user.emailVerified) {
-        setUserProfile(null);
-        setAuthLoading(false);
-        return;
-      }
+  const loadUserProfile = useCallback(
+    async (user: FirebaseUser) => {
+      setProfileError('');
       try {
         const profile = await ensureSystemBootstrap(
           user.uid,
@@ -245,20 +308,293 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       } catch (err) {
         console.error('Profile bootstrap failed:', err);
-        notify('error', err instanceof Error ? err.message : 'Failed to initialize user profile.');
-      } finally {
+        const msg = err instanceof Error ? err.message : 'Failed to initialize user profile.';
+        setProfileError(msg);
+        notify('error', msg);
+      }
+    },
+    [notify]
+  );
+
+  // Process any pending OAuth redirect result once on mount (prevents blank page / redirect loops)
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const pendingRaw = typeof window !== 'undefined' ? window.sessionStorage.getItem(REDIRECT_FLAG_KEY) : null;
+        const result = await getRedirectResult(auth);
+        if (typeof window !== 'undefined') {
+          window.sessionStorage.removeItem(REDIRECT_FLAG_KEY);
+        }
+        if (result?.user && typeof window !== 'undefined' && window.location.search.includes('state=')) {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+        if (!result && pendingRaw && !cancelled && !auth.currentUser) {
+          const ts = Number(pendingRaw || 0);
+          if (Date.now() - ts < REDIRECT_TTL_MS) {
+            setAuthError(
+              lang === 'gu'
+                ? 'Google Redirect સાઇન-ઇન પૂર્ણ થયું નથી. ખાતરી કરો કે વર્તમાન ડોમેન Firebase Authorized domains માં ઉમેરેલ છે, અથવા પોપઅપ સાઇન-ઇન અજમાવો.'
+                : `Google Redirect sign-in did not complete. Ensure "${window.location.hostname}" is added in Firebase Console → Authorized domains, or try popup sign-in.`
+            );
+          }
+        }
+      } catch (err) {
+        if (typeof window !== 'undefined') {
+          window.sessionStorage.removeItem(REDIRECT_FLAG_KEY);
+        }
+        if (!cancelled) {
+          const mapped = mapFirebaseAuthError(err, lang);
+          setAuthError(mapped.message);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [lang]);
+
+  // Auth listener (clears stale business state on account switch / sign-out)
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      clearAllSessionState();
+      setFirebaseUser(user);
+      setProfileError('');
+
+      if (!user) {
+        setUserProfile(null);
         setAuthLoading(false);
+        return;
+      }
+      if (!user.emailVerified) {
+        setUserProfile(null);
+        setAuthLoading(false);
+        return;
+      }
+
+      setAuthLoading(true);
+      await loadUserProfile(user);
+      setAuthLoading(false);
+    });
+    return () => unsub();
+  }, [clearAllSessionState, loadUserProfile]);
+
+  const retryBootstrap = useCallback(async () => {
+    if (!auth.currentUser) return;
+    setAuthLoading(true);
+    await loadUserProfile(auth.currentUser);
+    setAuthLoading(false);
+  }, [loadUserProfile]);
+
+  // Trusted Role Resolution (never stored in editable localStorage)
+  const isSuperAdmin = Boolean(
+    userProfile?.active &&
+      (userProfile.platformRole === 'super_admin' || userProfile.roleId === 'super_admin')
+  );
+
+  const isBusinessAdmin = Boolean(
+    userProfile?.active &&
+      !isSuperAdmin &&
+      (userProfile.platformRole === 'business_admin' || userProfile.roleId === 'admin')
+  );
+
+  const isAdmin = isSuperAdmin || isBusinessAdmin;
+
+  // Authorized Business Association
+  const activeBusinessId = useMemo(() => {
+    if (!firebaseUser || !firebaseUser.emailVerified || !userProfile?.active) return '';
+    if (isSuperAdmin) return selectedBusinessId;
+    return (userProfile.businessId || '').trim();
+  }, [firebaseUser, userProfile, isSuperAdmin, selectedBusinessId]);
+
+  const selectBusiness = useCallback(
+    (bizId: string) => {
+      clearBusinessState();
+      setSelectedBusinessId(bizId.trim());
+      setActiveNav('dashboard');
+    },
+    [clearBusinessState]
+  );
+
+  // Sync imperative service orgId with authorized activeBusinessId
+  useEffect(() => {
+    setActiveOrgId(activeBusinessId);
+  }, [activeBusinessId]);
+
+  // Listen to live user profile changes so approvals / business reassignments apply immediately
+  useEffect(() => {
+    if (!firebaseUser || !firebaseUser.emailVerified) return;
+    const unsub = onSnapshot(doc(db, 'users', firebaseUser.uid), (snap) => {
+      if (snap.exists()) {
+        const data = snap.data() as UserProfile;
+        setUserProfile((prev) => ({
+          ...prev,
+          ...data,
+          platformRole: data.platformRole || (data.roleId === 'admin' ? 'business_admin' : 'staff'),
+          businessId:
+            data.businessId !== undefined
+              ? data.businessId
+              : data.orgId && data.orgId !== 'pending' && data.orgId !== 'platform'
+              ? data.orgId
+              : '',
+        }));
       }
     });
     return () => unsub();
-  }, [notify]);
+  }, [firebaseUser]);
+
+  // Platform & Business Directory Subscriptions
+  useEffect(() => {
+    if (!firebaseUser || !firebaseUser.emailVerified || !userProfile?.active) {
+      setBusinesses([]);
+      setInvites([]);
+      setUsers([]);
+      setAuditLogs([]);
+      setActiveBusinessDoc(null);
+      return;
+    }
+
+    const unsubs: Array<() => void> = [];
+
+    if (isSuperAdmin) {
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'businesses'),
+          (snap) => {
+            const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<BusinessDoc, 'id'>) }));
+            list.sort((a, b) => a.businessName.localeCompare(b.businessName));
+            setBusinesses(list);
+          },
+          () => {}
+        )
+      );
+
+      // Check if legacy 'main' workspace records exist without a businesses/main doc
+      Promise.all([
+        getDoc(doc(db, 'businesses', 'main')),
+        getDoc(doc(db, 'business_settings', 'profile')),
+      ])
+        .then(([bizMain, legacyProfile]) => {
+          setLegacyMainDetected(!bizMain.exists() && legacyProfile.exists());
+        })
+        .catch(() => {});
+
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'users'),
+          (snap) => setUsers(snap.docs.map((d) => d.data() as UserProfile)),
+          () => {}
+        )
+      );
+
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'user_invites'),
+          (snap) => {
+            setInvites(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<UserInvite, 'id'>) })));
+          },
+          () => {}
+        )
+      );
+
+      unsubs.push(
+        onSnapshot(
+          collection(db, 'audit_logs'),
+          (snap) => {
+            const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AuditLog, 'id'>) }));
+            list.sort((a, b) => {
+              const at = (a.createdAt as { seconds?: number } | undefined)?.seconds || 0;
+              const bt = (b.createdAt as { seconds?: number } | undefined)?.seconds || 0;
+              return bt - at;
+            });
+            setAuditLogs(list);
+          },
+          () => {}
+        )
+      );
+    } else if (activeBusinessId) {
+      setBusinessLoading(true);
+      unsubs.push(
+        onSnapshot(
+          doc(db, 'businesses', activeBusinessId),
+          (snap) => {
+            setActiveBusinessDoc(
+              snap.exists() ? { id: snap.id, ...(snap.data() as Omit<BusinessDoc, 'id'>) } : null
+            );
+            setBusinessLoading(false);
+          },
+          () => setBusinessLoading(false)
+        )
+      );
+
+      if (isBusinessAdmin) {
+        unsubs.push(
+          onSnapshot(
+            query(collection(db, 'users'), where('businessId', '==', activeBusinessId)),
+            (snap) => setUsers(snap.docs.map((d) => d.data() as UserProfile)),
+            () => {}
+          )
+        );
+        unsubs.push(
+          onSnapshot(
+            query(collection(db, 'user_invites'), where('businessId', '==', activeBusinessId)),
+            (snap) => {
+              setInvites(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<UserInvite, 'id'>) })));
+            },
+            () => {}
+          )
+        );
+        unsubs.push(
+          onSnapshot(
+            query(collection(db, 'audit_logs'), where('orgId', '==', activeBusinessId)),
+            (snap) => {
+              const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AuditLog, 'id'>) }));
+              list.sort((a, b) => {
+                const at = (a.createdAt as { seconds?: number } | undefined)?.seconds || 0;
+                const bt = (b.createdAt as { seconds?: number } | undefined)?.seconds || 0;
+                return bt - at;
+              });
+              setAuditLogs(list);
+            },
+            () => {}
+          )
+        );
+      }
+    }
+
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [firebaseUser, userProfile?.active, isSuperAdmin, isBusinessAdmin, activeBusinessId]);
+
+  const activeBusiness = useMemo(() => {
+    if (!activeBusinessId) return null;
+    if (isSuperAdmin) {
+      return businesses.find((b) => b.id === activeBusinessId) || activeBusinessDoc;
+    }
+    return activeBusinessDoc;
+  }, [activeBusinessId, isSuperAdmin, businesses, activeBusinessDoc]);
 
   const activeRole = useMemo(() => {
     if (!userProfile) return null;
-    return roles.find((r) => r.id === userProfile.roleId) || DEFAULT_ROLES.find((r) => r.id === userProfile.roleId) || null;
-  }, [roles, userProfile]);
-
-  const isAdmin = Boolean(userProfile?.active && userProfile?.roleId === 'admin');
+    if (isSuperAdmin || isBusinessAdmin) {
+      const bizRoles = roles.length > 0 ? roles : createDefaultRolesForOrg(activeBusinessId);
+      return (
+        bizRoles.find((r) => r.roleKey === 'admin' || r.id === 'admin' || r.id === roleDocId(activeBusinessId, 'admin')) ||
+        bizRoles[0] ||
+        null
+      );
+    }
+    const fallbackRoles = roles.length > 0 ? roles : createDefaultRolesForOrg(activeBusinessId);
+    return (
+      fallbackRoles.find(
+        (r) =>
+          r.roleKey === userProfile.roleId ||
+          r.id === userProfile.roleId ||
+          r.id === roleDocId(activeBusinessId, userProfile.roleId)
+      ) || null
+    );
+  }, [roles, userProfile, isSuperAdmin, isBusinessAdmin, activeBusinessId]);
 
   const can = useCallback(
     (module: ModuleKey, action: ActionKey): boolean => {
@@ -286,9 +622,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [activeRole, fieldConfig]
   );
 
-  // Real-time Firestore listeners (strictly gated on verified active user + module permissions)
+  // Real-time Business-Scoped Firestore Listeners (strictly isolated to activeBusinessId)
   useEffect(() => {
-    if (!firebaseUser || !firebaseUser.emailVerified || !userProfile?.active) {
+    const canLoadBusinessData = Boolean(
+      firebaseUser &&
+        firebaseUser.emailVerified &&
+        userProfile?.active &&
+        activeBusinessId &&
+        (isSuperAdmin || activeBusiness?.setupCompleted)
+    );
+
+    if (!canLoadBusinessData) {
+      setRoles([]);
+      setBusinessProfile(createEmptyBusinessProfile());
+      setInvoiceSettings(DEFAULT_INVOICE_SETTINGS);
+      setNotificationSettings(DEFAULT_NOTIFICATION_SETTINGS);
+      setFieldConfig(DEFAULT_FIELD_CONFIG);
+      setMastersConfig(DEFAULT_MASTERS_CONFIG);
       setVendors([]);
       setCustomers([]);
       setProducts([]);
@@ -301,8 +651,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setWorkerPayments([]);
       setInventoryMovements([]);
       setEmailJobs([]);
-      setAuditLogs([]);
-      setUsers([]);
+      setDataLoading(false);
       return;
     }
 
@@ -314,7 +663,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setter: React.Dispatch<React.SetStateAction<T[]>>,
       sortField?: string
     ) => {
-      const q = query(collection(db, colName), where('orgId', '==', ORG_ID));
+      const q = query(collection(db, colName), where('orgId', '==', activeBusinessId));
       const u = onSnapshot(
         q,
         (snap) => {
@@ -329,7 +678,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setter(list);
         },
         (err) => {
-          // Do not crash app on restricted collections; log structured error
           try {
             handleFirestoreError(err, OperationType.LIST, colName);
           } catch {
@@ -340,24 +688,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubs.push(u);
     };
 
-    // Always accessible to active verified users
     subscribeOrg<RoleDoc>('roles', setRoles);
     subscribeOrg<Product>('products', setProducts, 'name');
     subscribeOrg<InventoryMovement>('inventory_movements', setInventoryMovements, 'movementDate');
     subscribeOrg<EmailJob>('email_jobs', setEmailJobs, 'invoiceNumber');
 
-    // Business settings listener
     const settingsUnsub = onSnapshot(
-      query(collection(db, 'business_settings'), where('orgId', '==', ORG_ID)),
+      query(collection(db, 'business_settings'), where('orgId', '==', activeBusinessId)),
       (snap) => {
+        if (snap.empty && activeBusiness) {
+          setBusinessProfile({
+            ...createEmptyBusinessProfile(),
+            businessName: activeBusiness.businessName || '',
+            legalName: activeBusiness.legalName || '',
+            businessNameGu: activeBusiness.businessNameGu || '',
+            hasGstin: Boolean(activeBusiness.hasGstin),
+            gstin: activeBusiness.gstin || '',
+            address: activeBusiness.address || '',
+            phone: activeBusiness.phone || '',
+            email: activeBusiness.email || '',
+            logoUrl: activeBusiness.logoUrl || '',
+            fiscalYear: activeBusiness.fiscalYear || createEmptyBusinessProfile().fiscalYear,
+          });
+        }
         snap.docs.forEach((d) => {
           const sec = d.data().section as string;
           const payload = d.data().data as Record<string, unknown>;
-          if (sec === 'profile') setBusinessProfile({ ...DEFAULT_BUSINESS_PROFILE, ...(payload as Partial<BusinessProfileSettings>) });
+          if (sec === 'profile') {
+            setBusinessProfile({ ...createEmptyBusinessProfile(), ...(payload as Partial<BusinessProfileSettings>) });
+          }
           if (sec === 'invoice') setInvoiceSettings({ ...DEFAULT_INVOICE_SETTINGS, ...(payload as Partial<InvoiceSettings>) });
-          if (sec === 'notifications') setNotificationSettings({ ...DEFAULT_NOTIFICATION_SETTINGS, ...(payload as Partial<NotificationSettings>) });
+          if (sec === 'notifications') {
+            setNotificationSettings({ ...DEFAULT_NOTIFICATION_SETTINGS, ...(payload as Partial<NotificationSettings>) });
+          }
           if (sec === 'fields') setFieldConfig({ ...DEFAULT_FIELD_CONFIG, ...(payload as FieldConfigMap) });
-          if (sec === 'masters_config') setMastersConfig({ ...DEFAULT_MASTERS_CONFIG, ...(payload as Partial<MastersConfigSettings>) });
+          if (sec === 'masters_config') {
+            setMastersConfig({ ...DEFAULT_MASTERS_CONFIG, ...(payload as Partial<MastersConfigSettings>) });
+          }
         });
         setDataLoading(false);
       },
@@ -372,7 +739,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
     unsubs.push(settingsUnsub);
 
-    // Module-gated subscriptions (strictly mirrors Firestore Security Rules)
     if (can('masters', 'view') || can('purchases', 'view') || can('vendor_payments', 'view')) {
       subscribeOrg<Vendor>('vendors', setVendors, 'name');
     }
@@ -398,68 +764,85 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       subscribeOrg<WorkerEntry>('worker_entries', setWorkerEntries, 'entryDate');
       subscribeOrg<WorkerPayment>('worker_payments', setWorkerPayments, 'paymentDate');
     }
-    if (isAdmin) {
-      const uUnsub = onSnapshot(
-        collection(db, 'users'),
-        (snap) => {
-          setUsers(snap.docs.map((d) => d.data() as UserProfile));
-        },
-        (err) => {
-          try {
-            handleFirestoreError(err, OperationType.LIST, 'users');
-          } catch {
-            // logged
-          }
-        }
-      );
-      unsubs.push(uUnsub);
-
-      const aUnsub = onSnapshot(
-        collection(db, 'audit_logs'),
-        (snap) => {
-          const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AuditLog, 'id'>) }));
-          list.sort((a, b) => {
-            const at = (a.createdAt as { seconds?: number } | undefined)?.seconds || 0;
-            const bt = (b.createdAt as { seconds?: number } | undefined)?.seconds || 0;
-            return bt - at;
-          });
-          setAuditLogs(list);
-        },
-        (err) => {
-          try {
-            handleFirestoreError(err, OperationType.LIST, 'audit_logs');
-          } catch {
-            // logged
-          }
-        }
-      );
-      unsubs.push(aUnsub);
-    }
 
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [firebaseUser, userProfile?.active, userProfile?.roleId, isAdmin, can]);
+  }, [firebaseUser, userProfile?.active, activeBusinessId, isSuperAdmin, activeBusiness?.setupCompleted, activeBusiness, can]);
 
-  // Auth methods
+  // Auth methods (robust desktop popup + safe mobile/blocked redirect fallback)
   const signInWithGoogle = async () => {
-    await signInWithPopup(auth, googleProvider);
+    setAuthError('');
+    await setPersistence(auth, browserLocalPersistence).catch(() => {});
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      const mapped = mapFirebaseAuthError(err, lang);
+      if (mapped.shouldFallbackToRedirect && typeof window !== 'undefined') {
+        const pendingRaw = window.sessionStorage.getItem(REDIRECT_FLAG_KEY);
+        const recentAttempt = pendingRaw && Date.now() - Number(pendingRaw) < REDIRECT_TTL_MS;
+        if (!recentAttempt) {
+          window.sessionStorage.setItem(REDIRECT_FLAG_KEY, String(Date.now()));
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        }
+      }
+      setAuthError(mapped.message);
+      throw new Error(mapped.message);
+    }
+  };
+
+  const signInWithGoogleRedirect = async () => {
+    setAuthError('');
+    await setPersistence(auth, browserLocalPersistence).catch(() => {});
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem(REDIRECT_FLAG_KEY, String(Date.now()));
+    }
+    try {
+      await signInWithRedirect(auth, googleProvider);
+    } catch (err) {
+      if (typeof window !== 'undefined') {
+        window.sessionStorage.removeItem(REDIRECT_FLAG_KEY);
+      }
+      const mapped = mapFirebaseAuthError(err, lang);
+      setAuthError(mapped.message);
+      throw new Error(mapped.message);
+    }
   };
 
   const signInWithEmail = async (email: string, pass: string) => {
-    await signInWithEmailAndPassword(auth, email.trim(), pass);
+    setAuthError('');
+    await setPersistence(auth, browserLocalPersistence).catch(() => {});
+    try {
+      await signInWithEmailAndPassword(auth, email.trim(), pass);
+    } catch (err) {
+      const mapped = mapFirebaseAuthError(err, lang);
+      throw new Error(mapped.message);
+    }
   };
 
   const signUpWithEmail = async (name: string, email: string, pass: string) => {
-    const cred = await createUserWithEmailAndPassword(auth, email.trim(), pass);
-    if (name.trim()) {
-      await updateProfile(cred.user, { displayName: name.trim() });
+    setAuthError('');
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email.trim(), pass);
+      if (name.trim()) {
+        await updateProfile(cred.user, { displayName: name.trim() });
+      }
+      await sendEmailVerification(cred.user);
+    } catch (err) {
+      const mapped = mapFirebaseAuthError(err, lang);
+      throw new Error(mapped.message);
     }
-    await sendEmailVerification(cred.user);
   };
 
   const sendResetEmail = async (email: string) => {
-    await sendPasswordResetEmail(auth, email.trim());
+    setAuthError('');
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+    } catch (err) {
+      const mapped = mapFirebaseAuthError(err, lang);
+      throw new Error(mapped.message);
+    }
   };
 
   const resendVerificationEmail = async () => {
@@ -474,33 +857,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const refreshed = auth.currentUser;
     setFirebaseUser(refreshed ? ({ ...refreshed } as FirebaseUser) : null);
     if (refreshed?.emailVerified) {
-      const profile = await ensureSystemBootstrap(
-        refreshed.uid,
-        refreshed.email || '',
-        refreshed.displayName || refreshed.email?.split('@')[0] || 'User'
-      );
-      setUserProfile(profile);
+      await loadUserProfile(refreshed);
     }
   };
 
   const logout = async () => {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.removeItem(REDIRECT_FLAG_KEY);
+    }
     await signOut(auth);
     setUserProfile(null);
+    setProfileError('');
+    setAuthError('');
+    clearAllSessionState();
   };
 
   const value: AppContextValue = {
     firebaseUser,
     authLoading,
+    authError,
+    clearAuthError,
+    profileError,
+    retryBootstrap,
     userProfile,
     activeRole,
+    isSuperAdmin,
+    isBusinessAdmin,
     isAdmin,
     signInWithGoogle,
+    signInWithGoogleRedirect,
     signInWithEmail,
     signUpWithEmail,
     sendResetEmail,
     resendVerificationEmail,
     refreshAuthUser,
     logout,
+    businesses,
+    invites,
+    activeBusinessId,
+    activeBusiness,
+    businessLoading,
+    legacyMainDetected,
+    selectBusiness,
     can,
     hideSensitive,
     getFieldRule,

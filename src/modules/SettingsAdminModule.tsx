@@ -23,7 +23,9 @@ import { useApp } from '../context/AppContext';
 import { usePWAInstall } from '../hooks/usePWA';
 import { ALL_MODULE_KEYS } from '../services/defaults';
 import {
+  deleteUserInvite,
   dispatchInvoiceEmail,
+  inviteUserByEmail,
   saveRoleConfig,
   saveSettingsSection,
   seedSampleTestData,
@@ -81,6 +83,10 @@ const FIELD_LABELS: Record<string, { label: string; group: string }> = {
 export const SettingsAdminModule: React.FC = () => {
   const {
     isAdmin,
+    isSuperAdmin,
+    isBusinessAdmin,
+    activeBusinessId,
+    invites,
     userProfile,
     roles,
     users,
@@ -119,7 +125,9 @@ export const SettingsAdminModule: React.FC = () => {
 
   // Role Permission Matrix draft state (matches Stitch screen_13a7fb1d.png)
   const [selectedRoleId, setSelectedRoleId] = useState<string>('sales_rep');
-  const selectedRole = roles.find((r) => r.id === selectedRoleId) || roles[0];
+  const selectedRole =
+    roles.find((r) => r.id === selectedRoleId || r.roleKey === selectedRoleId || r.id === `${activeBusinessId}__${selectedRoleId}`) ||
+    roles[0];
   const [roleDraft, setRoleDraft] = useState<RoleDoc | null>(selectedRole || null);
   const [roleDirty, setRoleDirty] = useState(false);
   const [showNewRoleModal, setShowNewRoleModal] = useState(false);
@@ -134,6 +142,9 @@ export const SettingsAdminModule: React.FC = () => {
   // Sample test data seeding state
   const [seeding, setSeeding] = useState(false);
   const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
+  const [staffInviteEmail, setStaffInviteEmail] = useState('');
+  const [staffInviteName, setStaffInviteName] = useState('');
+  const [staffInviteRoleId, setStaffInviteRoleId] = useState('sales_rep');
 
   useEffect(() => {
     if (selectedRole && !roleDirty) {
@@ -149,7 +160,7 @@ export const SettingsAdminModule: React.FC = () => {
   };
 
   const toggleMatrixCell = (mod: ModuleKey, act: ActionKey) => {
-    if (!roleDraft || roleDraft.id === 'admin') return;
+    if (!roleDraft || roleDraft.id === 'admin' || roleDraft.roleKey === 'admin') return;
     setRoleDraft({
       ...roleDraft,
       modules: {
@@ -164,7 +175,7 @@ export const SettingsAdminModule: React.FC = () => {
   };
 
   const toggleSensitiveRule = (rule: keyof SensitiveRules) => {
-    if (!roleDraft || roleDraft.id === 'admin') return;
+    if (!roleDraft || roleDraft.id === 'admin' || roleDraft.roleKey === 'admin') return;
     setRoleDraft({
       ...roleDraft,
       sensitiveRules: {
@@ -210,7 +221,8 @@ export const SettingsAdminModule: React.FC = () => {
     });
     const created: RoleDoc = {
       id,
-      orgId: 'main',
+      orgId: activeBusinessId,
+      roleKey: id,
       name: newRoleName.trim(),
       nameGu: newRoleNameGu.trim() || newRoleName.trim(),
       description: newRoleDesc.trim() || 'Custom operational role',
@@ -762,110 +774,229 @@ export const SettingsAdminModule: React.FC = () => {
 
       {/* TAB 2: USER MANAGEMENT */}
       {tab === 'users' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-          <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white font-display">
-                Staff & User Accounts ({users.length})
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                New staff sign up via Google Sign-In or Email/Password, verify their email, and appear here as Pending until you assign a role and activate them.
-              </p>
+        <div className="space-y-4">
+          {/* Invite Staff to This Business */}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSaving(true);
+              try {
+                const roleObj = roles.find((r) => (r.roleKey || r.id) === staffInviteRoleId);
+                await inviteUserByEmail({
+                  email: staffInviteEmail,
+                  displayName: staffInviteName,
+                  platformRole: 'staff',
+                  roleId: staffInviteRoleId,
+                  roleName: roleObj?.name || staffInviteRoleId,
+                  businessId: activeBusinessId,
+                  callerPlatformRole: isSuperAdmin ? 'super_admin' : 'business_admin',
+                  callerBusinessId: activeBusinessId,
+                });
+                notify('success', `Staff invite saved for ${staffInviteEmail.trim().toLowerCase()}.`);
+                setStaffInviteEmail('');
+                setStaffInviteName('');
+              } catch (err) {
+                notify('error', err instanceof Error ? err.message : 'Failed to invite staff.');
+              } finally {
+                setSaving(false);
+              }
+            }}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3"
+          >
+            <div className="text-xs font-bold text-slate-900 dark:text-white">
+              Invite Staff User to This Business
             </div>
-          </div>
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+              <input
+                type="email"
+                required
+                value={staffInviteEmail}
+                onChange={(e) => setStaffInviteEmail(e.target.value)}
+                placeholder="Staff email (Google or Email login)"
+                className="h-9 px-3 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+              <input
+                type="text"
+                value={staffInviteName}
+                onChange={(e) => setStaffInviteName(e.target.value)}
+                placeholder="Staff Name"
+                className="h-9 px-3 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+              <select
+                value={staffInviteRoleId}
+                onChange={(e) => setStaffInviteRoleId(e.target.value)}
+                className="h-9 px-2.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              >
+                {roles
+                  .filter((r) => (r.roleKey || r.id) !== 'admin' && (r.roleKey || r.id) !== 'super_admin')
+                  .map((r) => {
+                    const key = r.roleKey || r.id.replace(`${activeBusinessId}__`, '');
+                    return (
+                      <option key={r.id} value={key}>
+                        {r.name}
+                      </option>
+                    );
+                  })}
+              </select>
+              <button
+                type="submit"
+                disabled={saving}
+                className="h-9 px-4 text-xs font-semibold rounded bg-[#2563EB] hover:bg-blue-700 text-white disabled:opacity-60"
+              >
+                Send Staff Invite
+              </button>
+            </div>
+            {invites.filter((i) => i.businessId === activeBusinessId).length > 0 && (
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-2">
+                {invites
+                  .filter((i) => i.businessId === activeBusinessId)
+                  .map((inv) => (
+                    <div
+                      key={inv.id}
+                      className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px]"
+                    >
+                      <span>
+                        {inv.email} ({inv.roleId}) — <strong>{inv.status}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => deleteUserInvite(inv.id)}
+                        className="text-red-500 hover:text-red-700"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </form>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-800/70 text-[11px] uppercase text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">User</th>
-                  <th className="px-4 py-3">Email</th>
-                  <th className="px-4 py-3">Assigned Role</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Account Access</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {users.map((u) => {
-                  const isSelf = u.uid === userProfile?.uid;
-                  return (
-                    <tr key={u.uid} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
-                      <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white">
-                        {u.displayName} {isSelf && <span className="text-[10px] text-[#2563EB] ml-1">(You)</span>}
-                      </td>
-                      <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{u.email}</td>
-                      <td className="px-4 py-3">
-                        <select
-                          disabled={isSelf}
-                          value={u.roleId}
-                          onChange={async (e) => {
-                            const nextRoleId = e.target.value;
-                            const roleObj = roles.find((r) => r.id === nextRoleId);
-                            try {
-                              await updateUserAccount(
-                                u.uid,
-                                { roleId: nextRoleId, roleName: roleObj?.name || nextRoleId },
-                                true
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white font-display">
+                  Staff & User Accounts ({users.length})
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Manage users authorized for this business. Business Admins can assign staff roles only (never Super Admin).
+                </p>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 dark:bg-slate-800/70 text-[11px] uppercase text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">User</th>
+                    <th className="px-4 py-3">Email</th>
+                    <th className="px-4 py-3">Assigned Role</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Account Access</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {users.map((u) => {
+                    const isSelf = u.uid === userProfile?.uid;
+                    const targetIsProtectedAdmin =
+                      isBusinessAdmin && (u.platformRole === 'super_admin' || u.platformRole === 'business_admin' || u.roleId === 'admin' || u.roleId === 'super_admin');
+                    const assignableRoles = roles.filter((r) => {
+                      const key = r.roleKey || r.id.replace(`${activeBusinessId}__`, '');
+                      if (key === 'super_admin') return false;
+                      if (isBusinessAdmin && key === 'admin') return false;
+                      return true;
+                    });
+                    return (
+                      <tr key={u.uid} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
+                        <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white">
+                          {u.displayName} {isSelf && <span className="text-[10px] text-[#2563EB] ml-1">(You)</span>}
+                        </td>
+                        <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{u.email}</td>
+                        <td className="px-4 py-3">
+                          <select
+                            disabled={isSelf || targetIsProtectedAdmin}
+                            value={u.roleId}
+                            onChange={async (e) => {
+                              const nextRoleId = e.target.value;
+                              const roleObj = roles.find(
+                                (r) => (r.roleKey || r.id.replace(`${activeBusinessId}__`, '')) === nextRoleId || r.id === nextRoleId
                               );
-                              notify('success', `Updated role for ${u.displayName} to ${roleObj?.name || nextRoleId}.`);
-                            } catch (err) {
-                              notify('error', err instanceof Error ? err.message : 'Role update failed.');
-                            }
-                          }}
-                          className="h-8 px-2 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 disabled:opacity-50"
-                        >
-                          <option value="pending">Pending Approval</option>
-                          {roles.map((r) => (
-                            <option key={r.id} value={r.id}>
-                              {r.name}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                            u.active
-                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                              : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                          }`}
-                        >
-                          {u.active ? 'Active' : 'Pending / Disabled'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          disabled={isSelf}
-                          onClick={async () => {
-                            const nextActive = !u.active;
-                            const nextRoleId = nextActive && u.roleId === 'pending' ? 'sales_rep' : u.roleId;
-                            const nextRoleName =
-                              roles.find((r) => r.id === nextRoleId)?.name || u.roleName || nextRoleId;
-                            try {
-                              await updateUserAccount(
-                                u.uid,
-                                { active: nextActive, roleId: nextRoleId, roleName: nextRoleName },
-                                true
+                              try {
+                                await updateUserAccount(
+                                  u.uid,
+                                  { roleId: nextRoleId, roleName: roleObj?.name || nextRoleId },
+                                  true,
+                                  {
+                                    callerPlatformRole: isSuperAdmin ? 'super_admin' : 'business_admin',
+                                    callerBusinessId: activeBusinessId,
+                                  }
+                                );
+                                notify('success', `Updated role for ${u.displayName} to ${roleObj?.name || nextRoleId}.`);
+                              } catch (err) {
+                                notify('error', err instanceof Error ? err.message : 'Role update failed.');
+                              }
+                            }}
+                            className="h-8 px-2 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 disabled:opacity-50"
+                          >
+                            <option value="pending">Pending Approval</option>
+                            {assignableRoles.map((r) => {
+                              const key = r.roleKey || r.id.replace(`${activeBusinessId}__`, '');
+                              return (
+                                <option key={r.id} value={key}>
+                                  {r.name}
+                                </option>
                               );
-                              notify('success', `${u.displayName} is now ${nextActive ? 'Active' : 'Disabled'}.`);
-                            } catch (err) {
-                              notify('error', err instanceof Error ? err.message : 'Status update failed.');
-                            }
-                          }}
-                          className={`px-3 py-1.5 rounded text-xs font-semibold disabled:opacity-40 ${
-                            u.active
-                              ? 'border border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900/50 dark:hover:bg-red-950/40'
-                              : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                          }`}
-                        >
-                          {u.active ? 'Deactivate' : 'Approve & Activate'}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                            })}
+                          </select>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                              u.active
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                            }`}
+                          >
+                            {u.active ? 'Active' : 'Pending / Disabled'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            disabled={isSelf || targetIsProtectedAdmin}
+                            onClick={async () => {
+                              const nextActive = !u.active;
+                              const nextRoleId = nextActive && u.roleId === 'pending' ? 'sales_rep' : u.roleId;
+                              const nextRoleName =
+                                roles.find((r) => (r.roleKey || r.id) === nextRoleId)?.name || u.roleName || nextRoleId;
+                              try {
+                                await updateUserAccount(
+                                  u.uid,
+                                  { active: nextActive, roleId: nextRoleId, roleName: nextRoleName },
+                                  true,
+                                  {
+                                    callerPlatformRole: isSuperAdmin ? 'super_admin' : 'business_admin',
+                                    callerBusinessId: activeBusinessId,
+                                  }
+                                );
+                                notify('success', `${u.displayName} is now ${nextActive ? 'Active' : 'Disabled'}.`);
+                              } catch (err) {
+                                notify('error', err instanceof Error ? err.message : 'Status update failed.');
+                              }
+                            }}
+                            className={`px-3 py-1.5 rounded text-xs font-semibold disabled:opacity-40 ${
+                              u.active
+                                ? 'border border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900/50 dark:hover:bg-red-950/40'
+                                : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                            }`}
+                          >
+                            {u.active ? 'Deactivate' : 'Approve & Activate'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -905,7 +1036,7 @@ export const SettingsAdminModule: React.FC = () => {
             </div>
             <div className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded px-3 py-2">
               <strong>{roleDraft.name}:</strong> {roleDraft.description}
-              {roleDraft.id === 'admin' && ' (Super Admin always retains full access to prevent lockout.)'}
+              {(roleDraft.id === 'admin' || roleDraft.roleKey === 'admin') && ' (Business Admin always retains full workspace access to prevent lockout.)'}
             </div>
           </div>
 
@@ -961,7 +1092,7 @@ export const SettingsAdminModule: React.FC = () => {
                             <td key={act.key} className="px-3 py-3 text-center">
                               <button
                                 type="button"
-                                disabled={roleDraft.id === 'admin'}
+                                disabled={roleDraft.id === 'admin' || roleDraft.roleKey === 'admin'}
                                 onClick={() => toggleMatrixCell(mod, act.key)}
                                 className={`w-7 h-7 rounded-full inline-flex items-center justify-center border transition-colors disabled:opacity-60 ${
                                   allowed
@@ -999,7 +1130,7 @@ export const SettingsAdminModule: React.FC = () => {
                     <button
                       key={rule.key}
                       type="button"
-                      disabled={roleDraft.id === 'admin'}
+                      disabled={roleDraft.id === 'admin' || roleDraft.roleKey === 'admin'}
                       onClick={() => toggleSensitiveRule(rule.key)}
                       className={`p-3 rounded border text-left text-xs font-medium flex items-center justify-between gap-2 disabled:opacity-60 ${
                         active

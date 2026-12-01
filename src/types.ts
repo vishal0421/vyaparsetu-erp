@@ -2,6 +2,7 @@ import type { Timestamp } from 'firebase/firestore';
 
 export type Language = 'en' | 'gu';
 export type ThemeMode = 'light' | 'dark';
+export type PlatformRole = 'super_admin' | 'business_admin' | 'staff';
 
 export type PrimaryNav = 'dashboard' | 'entries' | 'masters' | 'reports' | 'settings';
 export type EntriesSubTab = 'purchase' | 'sales' | 'customer_payments' | 'vendor_payments' | 'workers';
@@ -47,7 +48,8 @@ export type FieldConfigMap = Record<string, FieldRule>;
 
 export interface RoleDoc {
   id: string;
-  orgId: 'main';
+  orgId: string;
+  roleKey?: string;
   name: string;
   nameGu?: string;
   description?: string;
@@ -60,7 +62,9 @@ export interface RoleDoc {
 
 export interface UserProfile {
   uid: string;
-  orgId: 'main';
+  orgId: string;
+  businessId?: string;
+  platformRole?: PlatformRole;
   displayName: string;
   email: string;
   phone?: string;
@@ -72,9 +76,47 @@ export interface UserProfile {
   updatedAt?: Timestamp | unknown;
 }
 
+export interface BusinessDoc {
+  id: string;
+  businessName: string;
+  legalName?: string;
+  businessNameGu?: string;
+  hasGstin: boolean;
+  gstin?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  fiscalYear: string;
+  currency: 'INR';
+  timezone: string;
+  logoUrl?: string;
+  setupCompleted: boolean;
+  status: 'active' | 'inactive';
+  ownerUid?: string;
+  createdBy: string;
+  createdAt?: Timestamp | unknown;
+  updatedAt?: Timestamp | unknown;
+}
+
+export interface UserInvite {
+  id: string;
+  email: string;
+  displayName?: string;
+  platformRole: 'business_admin' | 'staff';
+  roleId: string;
+  roleName?: string;
+  businessId: string;
+  status: 'pending' | 'claimed';
+  invitedBy: string;
+  createdAt?: Timestamp | unknown;
+  updatedAt?: Timestamp | unknown;
+}
+
 export interface BusinessProfileSettings {
   businessName: string;
+  legalName?: string;
   businessNameGu: string;
+  hasGstin?: boolean;
   gstin: string;
   address: string;
   phone: string;
@@ -116,7 +158,7 @@ export interface MastersConfigSettings {
 
 export interface Vendor {
   id: string;
-  orgId: 'main';
+  orgId: string;
   name: string;
   phone: string;
   email?: string;
@@ -133,7 +175,7 @@ export interface Vendor {
 
 export interface Customer {
   id: string;
-  orgId: 'main';
+  orgId: string;
   name: string;
   phone: string;
   email?: string;
@@ -151,7 +193,7 @@ export interface Customer {
 
 export interface Product {
   id: string;
-  orgId: 'main';
+  orgId: string;
   name: string;
   sku: string;
   hsn?: string;
@@ -172,7 +214,7 @@ export interface Product {
 
 export interface Worker {
   id: string;
-  orgId: 'main';
+  orgId: string;
   code: string;
   name: string;
   phone?: string;
@@ -206,7 +248,7 @@ export interface PurchaseLineItem {
 
 export interface Purchase {
   id: string;
-  orgId: 'main';
+  orgId: string;
   grnNumber: string;
   billNumber?: string;
   purchaseDate: string;
@@ -249,7 +291,7 @@ export interface SaleLineItem {
 
 export interface Sale {
   id: string;
-  orgId: 'main';
+  orgId: string;
   invoiceNumber: string;
   saleDate: string;
   dueDate?: string;
@@ -286,7 +328,7 @@ export interface PaymentAllocation {
 
 export interface CustomerPayment {
   id: string;
-  orgId: 'main';
+  orgId: string;
   receiptNumber: string;
   customerId: string;
   customerName: string;
@@ -303,7 +345,7 @@ export interface CustomerPayment {
 
 export interface VendorPayment {
   id: string;
-  orgId: 'main';
+  orgId: string;
   voucherNumber: string;
   vendorId: string;
   vendorName: string;
@@ -320,7 +362,7 @@ export interface VendorPayment {
 
 export interface WorkerEntry {
   id: string;
-  orgId: 'main';
+  orgId: string;
   entryDate: string;
   shift?: string;
   workerId: string;
@@ -347,7 +389,7 @@ export interface WorkerEntry {
 
 export interface WorkerPayment {
   id: string;
-  orgId: 'main';
+  orgId: string;
   slipNumber: string;
   workerId: string;
   workerName: string;
@@ -365,7 +407,7 @@ export interface WorkerPayment {
 
 export interface InventoryMovement {
   id: string;
-  orgId: 'main';
+  orgId: string;
   productId: string;
   productName: string;
   movementType: 'opening' | 'purchase' | 'sale' | 'purchase_reversal' | 'sale_reversal' | 'adjustment';
@@ -386,7 +428,7 @@ export interface InventoryMovement {
 
 export interface EmailJob {
   id: string;
-  orgId: 'main';
+  orgId: string;
   saleId: string;
   invoiceNumber: string;
   recipientEmail: string;
@@ -401,7 +443,7 @@ export interface EmailJob {
 
 export interface AuditLog {
   id: string;
-  orgId: 'main';
+  orgId: string;
   userId: string;
   userEmail: string;
   userName: string;
