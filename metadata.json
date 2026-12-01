@@ -1,0 +1,6 @@
+{
+  "name": "VyaparSetu — Business Management ERP",
+  "description": "Bilingual Gujarati & English full-stack business management software with Firebase Firestore, inventory ledger, GST invoicing, worker wages, payments, reports, and granular RBAC.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
