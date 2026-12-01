@@ -46,6 +46,9 @@ export default defineConfig(() => {
         },
         workbox: {
           // Only precache static shell assets — never cache sensitive financial API responses
+          cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
           maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           navigateFallbackDenylist: [/^\/api\//, /^\/__\//],
