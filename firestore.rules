@@ -659,9 +659,9 @@ service cloud.firestore {
           (
             isSuperAdmin() && (
               uid != request.auth.uid || (
-                incoming().platformRole == existing().platformRole &&
-                incoming().roleId == existing().roleId &&
-                incoming().active == existing().active
+                incoming().platformRole == 'super_admin' &&
+                incoming().roleId == 'super_admin' &&
+                incoming().active == true
               )
             )
           ) ||
