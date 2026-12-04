@@ -1293,9 +1293,9 @@ export async function createPurchaseTransaction(input: {
       // Writes
       tx.set(counterRef, {
         orgId: requireActiveOrgId(),
-        prefix: input.grnPrefix || 'GRN-2026-',
+        prefix: (input.grnPrefix || 'GRN-2026-').trim().slice(0, 24) || 'GRN-2026-',
         lastNumber: nextNum,
-        fiscalYear: input.fiscalYear || 'FY 2026-27',
+        fiscalYear: (input.fiscalYear || 'FY 2026-27').trim().slice(0, 20) || 'FY 2026-27',
         updatedAt: serverTimestamp(),
       });
 
@@ -1716,9 +1716,9 @@ export async function createSaleTransaction(input: {
 
       tx.set(counterRef, {
         orgId: requireActiveOrgId(),
-        prefix: input.invoiceSettings.invoicePrefix || 'INV-2026-',
+        prefix: (input.invoiceSettings.invoicePrefix || 'INV-2026-').trim().slice(0, 24) || 'INV-2026-',
         lastNumber: nextNum,
-        fiscalYear: input.profile.fiscalYear || 'FY 2026-27',
+        fiscalYear: (input.profile.fiscalYear || 'FY 2026-27').trim().slice(0, 20) || 'FY 2026-27',
         updatedAt: serverTimestamp(),
       });
 
@@ -2022,9 +2022,9 @@ export async function recordCustomerPayment(input: {
 
       tx.set(counterRef, {
         orgId: requireActiveOrgId(),
-        prefix: input.invoiceSettings.receiptPrefix || 'RCP-2026-',
+        prefix: (input.invoiceSettings.receiptPrefix || 'RCP-2026-').trim().slice(0, 24) || 'RCP-2026-',
         lastNumber: nextNum,
-        fiscalYear: input.profile.fiscalYear || 'FY 2026-27',
+        fiscalYear: (input.profile.fiscalYear || 'FY 2026-27').trim().slice(0, 20) || 'FY 2026-27',
         updatedAt: serverTimestamp(),
       });
 
@@ -2161,9 +2161,9 @@ export async function recordVendorPayment(input: {
 
       tx.set(counterRef, {
         orgId: requireActiveOrgId(),
-        prefix: input.voucherPrefix || 'VCH-2026-',
+        prefix: (input.voucherPrefix || 'VCH-2026-').trim().slice(0, 24) || 'VCH-2026-',
         lastNumber: nextNum,
-        fiscalYear: input.fiscalYear || 'FY 2026-27',
+        fiscalYear: (input.fiscalYear || 'FY 2026-27').trim().slice(0, 20) || 'FY 2026-27',
         updatedAt: serverTimestamp(),
       });
 

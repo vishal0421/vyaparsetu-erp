@@ -584,7 +584,8 @@ service cloud.firestore {
       allow get: if isValidEmailDocId(inviteId) && (
         isSuperAdmin() ||
         (isVerified() && request.auth.token.email is string && inviteId == request.auth.token.email.lower()) ||
-        (isBusinessAdminFor(resource.data.businessId))
+        (resource != null && isBusinessAdminFor(resource.data.businessId)) ||
+        (resource == null && isBusinessAdmin())
       );
       allow list: if isSuperAdmin() || (
         isBusinessAdmin() && userBusinessId() != '' && resource.data.businessId == userBusinessId()
@@ -710,7 +711,11 @@ service cloud.firestore {
     // Roles & Permissions Matrix (Business-Scoped)
     // =========================================================================
     match /roles/{roleDocId} {
-      allow get: if isValidId(roleDocId) && canAccessOrg(resource.data.orgId);
+      allow get: if isValidId(roleDocId) && (
+        isSuperAdmin() ||
+        (resource != null && canAccessOrg(resource.data.orgId)) ||
+        (resource == null && roleDocId.matches('^[a-zA-Z0-9_\\-]+__.+$') && canAccessOrg(roleDocId.split('__')[0]))
+      );
       allow list: if isOrgDoc();
       allow create, update: if isValidId(roleDocId)
         && isValidRole(incoming(), roleDocId)
@@ -726,7 +731,14 @@ service cloud.firestore {
     // Business Settings & Configuration (Business-Scoped)
     // =========================================================================
     match /business_settings/{sectionId} {
-      allow get: if isValidId(sectionId) && canAccessOrg(resource.data.orgId);
+      allow get: if isValidId(sectionId) && (
+        isSuperAdmin() ||
+        (resource != null && canAccessOrg(resource.data.orgId)) ||
+        (resource == null && (
+          (sectionId.matches('^[a-zA-Z0-9_\\-]+__.+$') && canAccessOrg(sectionId.split('__')[0])) ||
+          (sectionId in ['profile', 'invoice', 'notifications', 'fields', 'masters_config'] && canAccessOrg('main'))
+        ))
+      );
       allow list: if isOrgDoc();
       allow create, update: if isValidId(sectionId)
         && isValidSettings(incoming(), sectionId)
@@ -897,7 +909,11 @@ service cloud.firestore {
     }
 
     match /customer_payments/{paymentId} {
-      allow get: if isValidId(paymentId) && hasRoleAction('customer_payments', 'view', existing().orgId);
+      allow get: if isValidId(paymentId) && (
+        isSuperAdmin() ||
+        (resource != null && hasRoleAction('customer_payments', 'view', existing().orgId)) ||
+        (resource == null && (hasRoleAction('customer_payments', 'view', userBusinessId()) || hasRoleAction('customer_payments', 'add', userBusinessId())))
+      );
       allow list: if isOrgDoc() && hasRoleAction('customer_payments', 'view', resource.data.orgId);
       allow create: if isValidId(paymentId)
         && isValidCustomerPayment(incoming())
@@ -911,7 +927,11 @@ service cloud.firestore {
     }
 
     match /vendor_payments/{paymentId} {
-      allow get: if isValidId(paymentId) && hasRoleAction('vendor_payments', 'view', existing().orgId);
+      allow get: if isValidId(paymentId) && (
+        isSuperAdmin() ||
+        (resource != null && hasRoleAction('vendor_payments', 'view', existing().orgId)) ||
+        (resource == null && (hasRoleAction('vendor_payments', 'view', userBusinessId()) || hasRoleAction('vendor_payments', 'add', userBusinessId())))
+      );
       allow list: if isOrgDoc() && hasRoleAction('vendor_payments', 'view', resource.data.orgId);
       allow create: if isValidId(paymentId)
         && isValidVendorPayment(incoming())
@@ -955,7 +975,11 @@ service cloud.firestore {
     }
 
     match /worker_payments/{paymentId} {
-      allow get: if isValidId(paymentId) && hasRoleAction('workers', 'view', existing().orgId);
+      allow get: if isValidId(paymentId) && (
+        isSuperAdmin() ||
+        (resource != null && hasRoleAction('workers', 'view', existing().orgId)) ||
+        (resource == null && (hasRoleAction('workers', 'view', userBusinessId()) || hasRoleAction('workers', 'add', userBusinessId())))
+      );
       allow list: if isOrgDoc() && hasRoleAction('workers', 'view', resource.data.orgId);
       allow create: if isValidId(paymentId)
         && isValidWorkerPayment(incoming())
@@ -997,7 +1021,14 @@ service cloud.firestore {
     // Invoice Counters, Email Jobs & Immutable Audit Logs
     // =========================================================================
     match /invoice_counters/{counterId} {
-      allow get: if isValidId(counterId) && canAccessOrg(existing().orgId);
+      allow get: if isValidId(counterId) && (
+        isSuperAdmin() ||
+        (resource != null && canAccessOrg(existing().orgId)) ||
+        (resource == null && (
+          (counterId.matches('^[a-zA-Z0-9_\\-]+__.+$') && canAccessOrg(counterId.split('__')[0])) ||
+          (counterId in ['sales', 'purchases', 'receipts', 'vouchers', 'worker_slips'] && canAccessOrg('main'))
+        ))
+      );
       allow list: if isOrgDoc();
       allow create: if isValidId(counterId)
         && isValidCounter(incoming())

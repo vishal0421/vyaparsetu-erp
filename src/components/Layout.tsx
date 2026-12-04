@@ -912,7 +912,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200'
             }`}
           >
-            <span className="leading-relaxed">{toast.text}</span>
+            <span className="leading-relaxed min-w-0 break-words flex-1">{toast.text}</span>
             <button onClick={() => dismissToast(toast.id)} className="shrink-0 opacity-70 hover:opacity-100">
               <X className="w-3.5 h-3.5" />
             </button>
