@@ -105,7 +105,7 @@ export const InvoiceModal: React.FC<{ sale: Sale | null; onClose: () => void }> 
         </div>
 
         {/* Printable Tax Invoice Sheet */}
-        <div className="p-6 sm:p-8 bg-white text-slate-900 space-y-6 max-h-[80vh] overflow-y-auto">
+        <div className="p-4 sm:p-8 bg-white text-slate-900 space-y-5 sm:space-y-6 max-h-[82vh] overflow-y-auto print:max-h-none print:overflow-visible">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b-2 border-slate-900">
             <div>
               <h2 className="text-xl font-bold font-display text-slate-900">{businessProfile.businessName}</h2>
@@ -153,7 +153,26 @@ export const InvoiceModal: React.FC<{ sale: Sale | null; onClose: () => void }> 
             </div>
           </div>
 
-          <div className="overflow-x-auto border border-slate-200 rounded">
+          {/* Mobile-friendly item cards (hidden on desktop and during print) */}
+          <div className="md:hidden print:hidden space-y-2">
+            {sale.items.map((item, i) => (
+              <div key={`card_${item.productId}_${i}`} className="p-3 rounded-lg border border-slate-200 bg-slate-50/60 text-xs space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="font-semibold text-slate-900 min-w-0">
+                    {i + 1}. {item.productName}
+                  </div>
+                  <div className="font-bold text-slate-900 tabular-nums shrink-0">{formatINR(item.lineTotal)}</div>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600 tabular-nums">
+                  {item.hsn && <span className="font-mono">HSN: {item.hsn}</span>}
+                  <span>{item.quantity} {item.unit} × {formatINR(item.rate)}</span>
+                  <span>GST {item.gstRate}%</span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden md:block print:block overflow-x-auto border border-slate-200 rounded">
             <table className="w-full text-xs">
               <thead className="bg-slate-100 text-slate-600 uppercase">
                 <tr>

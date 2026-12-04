@@ -169,18 +169,19 @@ export const MastersModule: React.FC = () => {
   };
 
   const inputCls =
-    'w-full h-9 px-3 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:border-[#2563EB]';
+    'w-full h-11 sm:h-9 px-3 text-sm sm:text-xs rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-600/15';
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5 min-w-0">
       {/* Header & Sub-Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white font-display">{t('nav_masters')}</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white font-display">{t('nav_masters')}</h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t('nav_masters_sub')}</p>
         </div>
         {mastersTab !== 'config' && can('masters', 'add') && (
           <button
+            type="button"
             onClick={() => {
               const map: Record<Exclude<MastersSubTab, 'config'>, QuickModalKind> = {
                 customers: 'customer',
@@ -190,7 +191,7 @@ export const MastersModule: React.FC = () => {
               };
               setQuickModal(map[mastersTab]);
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded bg-[#0F172A] hover:bg-slate-800 text-white whitespace-nowrap"
+            className="w-full sm:w-auto min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg sm:rounded bg-[#0F172A] hover:bg-slate-800 text-white whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
             {mastersTab === 'customers'
@@ -205,18 +206,19 @@ export const MastersModule: React.FC = () => {
       </div>
 
       {/* Sub-navigation bar */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
         {tabs.map((tb) => {
           const active = mastersTab === tb.id;
           return (
             <button
               key={tb.id}
+              type="button"
               onClick={() => {
                 setMastersTab(tb.id);
                 setSearch('');
                 setShowStockLedger(false);
               }}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-[38px] px-3.5 py-2 text-xs font-semibold rounded-lg sm:rounded-md border transition-colors whitespace-nowrap shrink-0 ${
                 active
                   ? 'bg-[#0F172A] text-white border-[#0F172A]'
                   : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -231,21 +233,22 @@ export const MastersModule: React.FC = () => {
 
       {/* Filter Bar for Entity Tables */}
       {mastersTab !== 'config' && (
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3">
-          <div className="relative flex-1 min-w-[200px] max-w-md">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-3">
+          <div className="relative flex-1 min-w-0 sm:max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3 sm:top-2.5" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={`${t('search')}...`}
-              className="w-full h-9 pl-8 pr-3 text-xs rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:border-[#2563EB]"
+              className="w-full h-11 sm:h-9 pl-9 pr-3 text-sm sm:text-xs rounded-lg sm:rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:border-[#2563EB]"
             />
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {mastersTab === 'products' && (
               <button
+                type="button"
                 onClick={() => setShowStockLedger((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded border ${
+                className={`min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg sm:rounded border ${
                   showStockLedger
                     ? 'bg-[#2563EB] text-white border-[#2563EB]'
                     : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
@@ -255,12 +258,13 @@ export const MastersModule: React.FC = () => {
                 {t('stockLedger')}
               </button>
             )}
-            <div className="inline-flex rounded bg-slate-100 dark:bg-slate-800 p-0.5 text-xs">
+            <div className="inline-flex rounded-lg sm:rounded bg-slate-100 dark:bg-slate-800 p-0.5 text-xs">
               {(['all', 'active', 'inactive'] as const).map((st) => (
                 <button
                   key={st}
+                  type="button"
                   onClick={() => setStatusFilter(st)}
-                  className={`px-2.5 py-1 rounded font-medium ${
+                  className={`min-h-[36px] sm:min-h-0 px-2.5 py-1 rounded font-medium ${
                     statusFilter === st ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500'
                   }`}
                 >
@@ -272,10 +276,71 @@ export const MastersModule: React.FC = () => {
         </div>
       )}
 
-      {/* CUSTOMERS TABLE */}
+      {/* CUSTOMERS LIST */}
       {mastersTab === 'customers' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg overflow-hidden">
+          {/* Mobile Customer Cards */}
+          <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+            {filteredCustomers.length === 0 ? (
+              <div className="px-4 py-10 text-center text-xs text-slate-500">{t('noRecords')}</div>
+            ) : (
+              filteredCustomers.map((c) => (
+                <div key={c.id} className="p-3.5 space-y-2.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-slate-900 dark:text-white truncate">{c.name}</div>
+                      <div className="text-slate-500">{c.phone} {c.email ? `· ${c.email}` : ''}</div>
+                      {c.gstin && <div className="text-[11px] font-mono text-slate-500">GSTIN: {c.gstin}</div>}
+                    </div>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase shrink-0 ${c.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                      {c.active ? t('active') : t('inactive')}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50">
+                    <div>
+                      <div className="text-[10px] text-slate-500">{t('creditLimit')}</div>
+                      <div className="font-semibold tabular-nums">{formatINR(c.creditLimit || 0)}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-[10px] text-slate-500">{t('remainingBalance')}</div>
+                      <div className="font-bold tabular-nums text-amber-700 dark:text-amber-400">{formatINR(c.currentOutstanding)}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setLedgerParty({ kind: 'customer', id: c.id, name: c.name })}
+                      className="flex-1 min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 font-semibold"
+                    >
+                      Ledger
+                    </button>
+                    {can('masters', 'edit') && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingCustomer(c)}
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600"
+                        title={t('edit')}
+                      >
+                        <Edit3 className="w-4 h-4" />
+                      </button>
+                    )}
+                    {can('masters', 'delete') && (
+                      <button
+                        type="button"
+                        onClick={() => deleteMasterDoc('customers', c.id, c.name).then(() => notify('success', 'Deleted'))}
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-red-200 text-red-600"
+                        title={t('delete')}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase">
                 <tr>
@@ -352,10 +417,65 @@ export const MastersModule: React.FC = () => {
         </div>
       )}
 
-      {/* VENDORS TABLE */}
+      {/* VENDORS LIST */}
       {mastersTab === 'vendors' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg overflow-hidden">
+          {/* Mobile Vendor Cards */}
+          <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+            {filteredVendors.length === 0 ? (
+              <div className="px-4 py-10 text-center text-xs text-slate-500">{t('noRecords')}</div>
+            ) : (
+              filteredVendors.map((v) => (
+                <div key={v.id} className="p-3.5 space-y-2.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-slate-900 dark:text-white truncate">{v.name}</div>
+                      <div className="text-slate-500">{v.phone} {v.email ? `· ${v.email}` : ''}</div>
+                      {v.gstin && <div className="text-[11px] font-mono text-slate-500">GSTIN: {v.gstin}</div>}
+                    </div>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase shrink-0 ${v.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                      {v.active ? t('active') : t('inactive')}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50">
+                    <span className="text-slate-500">{t('remainingBalance')}</span>
+                    <span className="font-bold tabular-nums text-red-700 dark:text-red-400">
+                      {hidePurchase ? '••••••' : formatINR(v.currentOutstanding)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setLedgerParty({ kind: 'vendor', id: v.id, name: v.name })}
+                      className="flex-1 min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 font-semibold"
+                    >
+                      Ledger
+                    </button>
+                    {can('masters', 'edit') && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingVendor(v)}
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600"
+                      >
+                        <Edit3 className="w-4 h-4" />
+                      </button>
+                    )}
+                    {can('masters', 'delete') && (
+                      <button
+                        type="button"
+                        onClick={() => deleteMasterDoc('vendors', v.id, v.name).then(() => notify('success', 'Deleted'))}
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-red-200 text-red-600"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase">
                 <tr>
@@ -426,10 +546,84 @@ export const MastersModule: React.FC = () => {
         </div>
       )}
 
-      {/* PRODUCTS & STOCK TABLE OR STOCK MOVEMENT LEDGER */}
+      {/* PRODUCTS & STOCK */}
       {mastersTab === 'products' && !showStockLedger && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg overflow-hidden">
+          {/* Mobile Product Cards */}
+          <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+            {filteredProducts.length === 0 ? (
+              <div className="px-4 py-10 text-center text-xs text-slate-500">{t('noRecords')}</div>
+            ) : (
+              filteredProducts.map((p) => {
+                const isLow = Number(p.currentStock) <= Number(p.minStock);
+                return (
+                  <div key={p.id} className="p-3.5 space-y-2.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-slate-900 dark:text-white truncate">{p.name}</div>
+                        <div className="text-[11px] font-mono text-slate-500">
+                          {p.sku} · {p.category} · GST {p.gstRate ?? 0}%
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className={`font-bold tabular-nums ${isLow ? 'text-red-600' : 'text-emerald-700 dark:text-emerald-400'}`}>
+                          {formatNumber(p.currentStock)} {p.baseUnit}
+                        </div>
+                        {isLow && <div className="text-[10px] text-red-600 font-semibold">{t('lowStock')}</div>}
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50">
+                      <div>
+                        <div className="text-[10px] text-slate-500">{t('purchasePrice')}</div>
+                        <div className="font-semibold tabular-nums">{hidePurchase ? 'Restricted' : formatINR(p.purchasePrice)}</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-[10px] text-slate-500">{t('sellingPrice')}</div>
+                        <div className="font-bold tabular-nums">{formatINR(p.sellingPrice)}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {(isAdmin || can('masters', 'approve')) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAdjustProduct(p);
+                            setAdjUnit(p.baseUnit);
+                            setAdjQty('0');
+                            setAdjReason('');
+                          }}
+                          className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 font-semibold"
+                        >
+                          <ArrowDownUp className="w-3.5 h-3.5" />
+                          {t('adjustStock')}
+                        </button>
+                      )}
+                      {can('masters', 'edit') && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingProduct(p)}
+                          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                      )}
+                      {can('masters', 'delete') && (
+                        <button
+                          type="button"
+                          onClick={() => deleteMasterDoc('products', p.id, p.name).then(() => notify('success', 'Deleted'))}
+                          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-red-200 text-red-600"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase">
                 <tr>
@@ -519,12 +713,45 @@ export const MastersModule: React.FC = () => {
       )}
 
       {mastersTab === 'products' && showStockLedger && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white font-display">{t('stockLedger')}</h3>
             <span className="text-xs text-slate-500">{inventoryMovements.length} movements</span>
           </div>
-          <div className="overflow-x-auto">
+          {/* Mobile Stock Movement Cards */}
+          <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+            {inventoryMovements.length === 0 ? (
+              <div className="px-4 py-10 text-center text-xs text-slate-500">{t('noRecords')}</div>
+            ) : (
+              inventoryMovements
+                .filter((m) => !q || m.productName.toLowerCase().includes(q) || (m.referenceNumber || '').toLowerCase().includes(q))
+                .slice(0, 100)
+                .map((m) => (
+                  <div key={m.id} className="p-3.5 space-y-1.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 dark:text-white truncate">{m.productName}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {m.movementDate} · <span className="uppercase font-semibold">{m.movementType}</span>{' '}
+                          {m.referenceNumber ? `(${m.referenceNumber})` : ''}
+                        </div>
+                      </div>
+                      <div className={`font-bold tabular-nums shrink-0 ${m.quantityDelta >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                        {m.quantityDelta >= 0 ? '+' : ''}
+                        {formatNumber(m.quantityDelta)} {m.baseUnit}
+                      </div>
+                    </div>
+                    <div className="text-[11px] text-slate-500 flex justify-between gap-2">
+                      <span>{m.reason || '—'}</span>
+                      <span className="tabular-nums shrink-0">
+                        {formatNumber(m.stockBefore)} → {formatNumber(m.stockAfter)} {m.baseUnit}
+                      </span>
+                    </div>
+                  </div>
+                ))
+            )}
+          </div>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase">
                 <tr>
@@ -569,10 +796,66 @@ export const MastersModule: React.FC = () => {
         </div>
       )}
 
-      {/* WORKERS TABLE */}
+      {/* WORKERS LIST */}
       {mastersTab === 'workers' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg overflow-hidden">
+          {/* Mobile Worker Cards */}
+          <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+            {filteredWorkers.length === 0 ? (
+              <div className="px-4 py-10 text-center text-xs text-slate-500">{t('noRecords')}</div>
+            ) : (
+              filteredWorkers.map((w) => (
+                <div key={w.id} className="p-3.5 space-y-2.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-slate-900 dark:text-white truncate">{w.code} · {w.name}</div>
+                      <div className="text-[11px] text-slate-500 capitalize">
+                        {w.wageType} · {w.phone || '—'}
+                      </div>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase shrink-0 ${w.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                      {w.active ? t('active') : t('inactive')}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50">
+                    <div>
+                      <div className="text-[10px] text-slate-500">{t('defaultRate')}</div>
+                      <div className="font-semibold tabular-nums">{formatINR(w.defaultRate)}</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-500">Advances</div>
+                      <div className="font-semibold tabular-nums text-amber-700">{formatINR(w.totalAdvances)}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-[10px] text-slate-500">{t('pendingWorkerWages')}</div>
+                      <div className="font-bold tabular-nums">{formatINR(w.pendingWages)}</div>
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    {can('masters', 'edit') && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingWorker(w)}
+                        className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 font-semibold inline-flex items-center gap-1"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" /> {t('edit')}
+                      </button>
+                    )}
+                    {can('masters', 'delete') && (
+                      <button
+                        type="button"
+                        onClick={() => deleteMasterDoc('workers', w.id, w.name).then(() => notify('success', 'Deleted'))}
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-red-200 text-red-600"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase">
                 <tr>
@@ -700,17 +983,17 @@ export const MastersModule: React.FC = () => {
 
       {/* Party Ledger Modal */}
       {ledgerParty && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <h3 className="text-sm font-bold font-display">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+          <div className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-lg shadow-xl overflow-hidden pb-[env(safe-area-inset-bottom)] sm:pb-0">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <h3 className="text-sm font-bold font-display truncate pr-2">
                 {ledgerParty.kind === 'customer' ? t('customerLedger') : t('vendorLedger')} — {ledgerParty.name}
               </h3>
-              <button onClick={() => setLedgerParty(null)} className="text-slate-400 hover:text-slate-700">
+              <button onClick={() => setLedgerParty(null)} className="h-9 w-9 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 shrink-0">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 max-h-[70vh] overflow-y-auto">
+            <div className="p-4 sm:p-5 max-h-[72vh] overflow-y-auto overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500">
                   <tr>

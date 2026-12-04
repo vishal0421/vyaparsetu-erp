@@ -12,9 +12,11 @@ import {
   LayoutDashboard,
   LogOut,
   Moon,
+  MoreHorizontal,
   Plus,
   Search,
   Settings,
+  Shield,
   Sun,
   User as UserIcon,
   WifiOff,
@@ -58,6 +60,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   const [showQuickMenu, setShowQuickMenu] = useState(false);
   const [showAlerts, setShowAlerts] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [showMoreSheet, setShowMoreSheet] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [quickModal, setQuickModal] = useState<QuickModalKind>(null);
@@ -78,6 +81,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         setShowQuickMenu(false);
         setShowAlerts(false);
         setShowProfile(false);
+        setShowMoreSheet(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -111,6 +115,18 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     { id: 'masters', label: t('nav_masters'), sub: t('nav_masters_sub'), icon: <Database className="w-4 h-4 shrink-0" /> },
     { id: 'reports', label: t('nav_reports'), sub: t('nav_reports_sub'), icon: <BarChart3 className="w-4 h-4 shrink-0" /> },
     { id: 'settings', label: t('nav_settings'), sub: t('nav_settings_sub'), icon: <Settings className="w-4 h-4 shrink-0" /> },
+  ];
+
+  const mobileNavItems: Array<{
+    id: Exclude<PrimaryNav, 'settings'> | 'more';
+    label: string;
+    icon: React.ReactNode;
+  }> = [
+    { id: 'dashboard', label: t('nav_dashboard'), icon: <LayoutDashboard className="w-5 h-5 shrink-0" /> },
+    { id: 'entries', label: t('nav_entries'), icon: <FileSpreadsheet className="w-5 h-5 shrink-0" /> },
+    { id: 'masters', label: t('nav_masters'), icon: <Database className="w-5 h-5 shrink-0" /> },
+    { id: 'reports', label: t('nav_reports'), icon: <BarChart3 className="w-5 h-5 shrink-0" /> },
+    { id: 'more', label: t('nav_more'), icon: <MoreHorizontal className="w-5 h-5 shrink-0" /> },
   ];
 
   // Global search results
@@ -290,11 +306,11 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         )}
 
         {/* Top Header Bar */}
-        <header className="no-print sticky top-0 z-30 h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 flex items-center justify-between gap-3">
+        <header className="no-print sticky top-0 z-30 min-h-[56px] sm:h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
           {/* Left: Business Identity */}
-          <div className="flex items-center gap-3 min-w-0">
-            <img src="/vyaparsetu-logo.png" alt="VyaparSetu" className="w-7 h-7 rounded object-contain lg:hidden shrink-0" />
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 max-w-[280px]">
+          <div className="flex items-center gap-2.5 flex-1 min-w-0">
+            <img src="/vyaparsetu-logo.png" alt="VyaparSetu" className="w-8 h-8 rounded object-contain lg:hidden shrink-0" />
+            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 max-w-[260px] md:max-w-[280px] min-w-0">
               <Building2 className="w-4 h-4 text-[#2563EB] shrink-0" />
               <div className="min-w-0">
                 <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
@@ -307,12 +323,14 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 </div>
               </div>
             </div>
-            <div className="sm:hidden min-w-0">
-              <div className="text-sm font-bold text-slate-900 dark:text-white truncate font-display">
+            <div className="sm:hidden flex-1 min-w-0">
+              <div className="text-sm font-bold text-slate-900 dark:text-white leading-tight truncate font-display">
                 {t('appName')}
               </div>
-              <div className="text-[10px] text-slate-500 truncate">
-                {businessProfile.businessName || activeBusiness?.businessName || ''}
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight truncate">
+                {lang === 'gu' && businessProfile.businessNameGu
+                  ? businessProfile.businessNameGu
+                  : businessProfile.businessName || activeBusiness?.businessName || ''}
               </div>
             </div>
           </div>
@@ -321,7 +339,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           <button
             type="button"
             onClick={() => setShowSearch(true)}
-            className="hidden md:flex items-center justify-between gap-4 flex-1 max-w-sm h-9 px-3 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-xs text-slate-500 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
+            className="hidden md:flex items-center justify-between gap-4 flex-1 max-w-sm h-9 px-3 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-xs text-slate-500 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-600 transition-colors min-w-0"
           >
             <span className="flex items-center gap-2 truncate">
               <Search className="w-3.5 h-3.5 shrink-0" />
@@ -332,10 +350,24 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             </kbd>
           </button>
 
-          {/* Right: Language Switcher, Quick Add, Alerts, Theme, User */}
-          <div className="flex items-center gap-2 shrink-0">
-            {/* Bilingual Switcher */}
-            <div className="inline-flex rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-0.5">
+          {/* Right: Mobile Search + Quick Add + Alerts + Desktop Language/Theme/User */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Mobile Search Button */}
+            <button
+              type="button"
+              onClick={() => {
+                setShowSearch(true);
+                setShowQuickMenu(false);
+                setShowAlerts(false);
+              }}
+              aria-label={t('search')}
+              className="md:hidden h-10 w-10 flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+
+            {/* Bilingual Switcher (Desktop/Tablet header; mobile lives cleanly inside More sheet) */}
+            <div className="hidden sm:inline-flex rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-0.5">
               <button
                 type="button"
                 onClick={() => setLang('en')}
@@ -365,13 +397,14 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   setShowAlerts(false);
                   setShowProfile(false);
                 }}
-                className="inline-flex items-center gap-1.5 h-9 px-3 rounded bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                aria-label={t('quickAdd')}
+                className="inline-flex items-center justify-center gap-1.5 h-10 w-10 sm:h-9 sm:w-auto sm:px-3 rounded-md sm:rounded bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold transition-colors whitespace-nowrap"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                 <span className="hidden sm:inline">{t('quickAdd')}</span>
               </button>
               {showQuickMenu && (
-                <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg py-1.5 z-40">
+                <div className="absolute right-0 mt-2 w-60 max-w-[calc(100vw-1rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl py-1.5 z-40">
                   {can('sales', 'add') && (
                     <button
                       onClick={() => {
@@ -486,8 +519,9 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   setShowQuickMenu(false);
                   setShowProfile(false);
                 }}
-                className="relative h-9 w-9 flex items-center justify-center rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+                className="relative h-10 w-10 sm:h-9 sm:w-9 flex items-center justify-center rounded-md sm:rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
                 title={t('alerts')}
+                aria-label={t('alerts')}
               >
                 <Bell className="w-4 h-4" />
                 {totalAlerts > 0 && (
@@ -497,7 +531,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 )}
               </button>
               {showAlerts && (
-                <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl p-4 z-40 max-h-96 overflow-y-auto">
+                <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-1rem))] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl p-4 z-40 max-h-96 overflow-y-auto">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
                     <span className="text-xs font-bold text-slate-900 dark:text-white">{t('alerts')}</span>
                     <button onClick={() => setShowAlerts(false)} className="text-slate-400 hover:text-slate-700">
@@ -534,18 +568,18 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               )}
             </div>
 
-            {/* Theme Toggle */}
+            {/* Theme Toggle (Desktop/Tablet header; mobile lives in More sheet) */}
             <button
               type="button"
               onClick={toggleTheme}
-              className="h-9 w-9 flex items-center justify-center rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+              className="hidden sm:flex h-9 w-9 items-center justify-center rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
               title="Toggle Theme"
             >
               {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
             </button>
 
-            {/* User Profile */}
-            <div className="relative">
+            {/* User Profile (Desktop/Tablet header; mobile lives in More sheet) */}
+            <div className="relative hidden sm:block">
               <button
                 type="button"
                 onClick={() => {
@@ -593,29 +627,213 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         </header>
 
         {/* Main Viewport */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-7 pb-24 lg:pb-8 max-w-[1600px] w-full mx-auto">
+        <main className="flex-1 p-3 sm:p-6 lg:p-7 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-8 max-w-[1600px] w-full min-w-0 mx-auto">
           {children}
         </main>
       </div>
 
-      {/* Mobile Bottom 5-Tab Bar (Matching Stitch Mobile Design) */}
-      <nav className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 grid grid-cols-5">
-        {navItems.map((item) => {
-          const active = activeNav === item.id;
+      {/* Mobile Bottom 5-Tab Bar (Concise labels + safe-area support + More Sheet) */}
+      <nav
+        aria-label="Primary Navigation"
+        className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 pb-[env(safe-area-inset-bottom)]"
+      >
+        {mobileNavItems.map((item) => {
+          const active =
+            item.id === 'more'
+              ? showMoreSheet || activeNav === 'settings'
+              : activeNav === item.id && !showMoreSheet;
           return (
             <button
               key={item.id}
-              onClick={() => setActiveNav(item.id)}
-              className={`flex flex-col items-center justify-center gap-1 px-1 transition-colors ${
+              type="button"
+              onClick={() => {
+                if (item.id === 'more') {
+                  setShowMoreSheet((prev) => !prev);
+                } else {
+                  setShowMoreSheet(false);
+                  setActiveNav(item.id);
+                }
+              }}
+              className={`min-h-[56px] flex flex-col items-center justify-center gap-1 px-1 py-1.5 transition-colors ${
                 active ? 'text-[#2563EB] dark:text-blue-400 font-semibold' : 'text-slate-500 dark:text-slate-400'
               }`}
             >
               {item.icon}
-              <span className="text-[10px] leading-none truncate max-w-full">{item.label}</span>
+              <span className="text-[11px] leading-tight text-center truncate max-w-full">{item.label}</span>
             </button>
           );
         })}
       </nav>
+
+      {/* Mobile More Options Bottom Sheet */}
+      {showMoreSheet && (
+        <div className="no-print lg:hidden fixed inset-0 z-40">
+          <button
+            type="button"
+            aria-label={t('close')}
+            onClick={() => setShowMoreSheet(false)}
+            className="absolute inset-0 bg-slate-900/50 backdrop-blur-[1px]"
+          />
+          <div className="absolute inset-x-0 bottom-0 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 rounded-t-2xl shadow-2xl max-h-[85vh] overflow-y-auto p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-4">
+            <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto" />
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white font-display">
+                {t('nav_more_title')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowMoreSheet(false)}
+                className="h-10 w-10 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* User & Business Summary */}
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-1">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg bg-[#0F172A] text-white text-sm font-bold flex items-center justify-center shrink-0">
+                  {(userProfile?.displayName || 'U').slice(0, 1).toUpperCase()}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {userProfile?.displayName}
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    {userProfile?.email}
+                  </div>
+                </div>
+              </div>
+              <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-[#2563EB] dark:text-blue-400">
+                  {lang === 'gu' && activeRole?.nameGu ? activeRole.nameGu : activeRole?.name || userProfile?.roleId}
+                </span>
+                <span className="text-slate-500 dark:text-slate-400 truncate max-w-[190px]">
+                  {businessProfile.businessName || activeBusiness?.businessName}
+                </span>
+              </div>
+            </div>
+
+            {/* Settings & Super Admin Switch */}
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveNav('settings');
+                  setShowMoreSheet(false);
+                }}
+                className="w-full min-h-[48px] px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-blue-400 flex items-center justify-center shrink-0">
+                    <Settings className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                      {t('moreOpenSettings')}
+                    </div>
+                    <div className="text-xs text-slate-500 truncate">{t('nav_settings_sub')}</div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+              </button>
+
+              {isSuperAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    selectBusiness('');
+                    setShowMoreSheet(false);
+                  }}
+                  className="w-full min-h-[48px] px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 flex items-center justify-center shrink-0">
+                      <Shield className="w-4 h-4" />
+                    </div>
+                    <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                      {t('switchBusinessConsole')}
+                    </span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+              )}
+            </div>
+
+            {/* Language & Theme Controls */}
+            <div className="grid grid-cols-2 gap-2">
+              <div className="col-span-2 grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setLang('en')}
+                  className={`min-h-[44px] rounded-lg text-xs font-bold transition-colors ${
+                    lang === 'en' ? 'bg-[#0F172A] text-white' : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  English (ENG)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLang('gu')}
+                  className={`min-h-[44px] rounded-lg text-xs font-bold transition-colors ${
+                    lang === 'gu' ? 'bg-[#0F172A] text-white' : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  ગુજરાતી (GU)
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+                <span>{theme === 'light' ? 'Dark Mode' : 'Light Mode'}</span>
+              </button>
+
+              {!isInstalled && (isInstallable || isIOS) ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreSheet(false);
+                    if (isInstallable) void install();
+                    else if (isIOS) setShowIOSInstall(true);
+                  }}
+                  className="min-h-[44px] px-3 rounded-xl bg-[#0F172A] text-white flex items-center justify-center gap-2 text-xs font-semibold"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{t('installApp')}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreSheet(false);
+                    setShowSearch(true);
+                  }}
+                  className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  <Search className="w-4 h-4" />
+                  <span>{t('search')}</span>
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowMoreSheet(false);
+                logout();
+              }}
+              className="w-full min-h-[48px] px-4 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50/70 dark:bg-red-950/30 text-red-600 dark:text-red-400 text-sm font-bold flex items-center justify-center gap-2"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>{t('logout')}</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Global Search Modal */}
       {showSearch && (
@@ -682,7 +900,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       <QuickMasterModal kind={quickModal} onClose={() => setQuickModal(null)} />
 
       {/* Global Toast Stack */}
-      <div className="no-print fixed bottom-20 lg:bottom-5 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)]">
+      <div className="no-print fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-5 right-3 sm:right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-1.5rem)] sm:w-[calc(100%-2rem)]">
         {toasts.map((toast) => (
           <div
             key={toast.id}

@@ -214,16 +214,16 @@ export const DashboardModule: React.FC = () => {
   ].filter((a) => a.show);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 min-w-0">
       {/* Header & Quick Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white font-display">{t('nav_dashboard')}</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white font-display">{t('nav_dashboard')}</h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             {t('nav_dashboard_sub')} · {today}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="hidden sm:flex flex-wrap items-center gap-2">
           {quickActions.slice(0, 4).map((act) => (
             <button
               key={act.label}
@@ -238,16 +238,17 @@ export const DashboardModule: React.FC = () => {
       </div>
 
       {/* Full Quick Actions Strip */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3.5">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-3.5">
         <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-2.5">{t('quickActions')}</div>
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
           {quickActions.map((act) => (
             <button
               key={act.label}
+              type="button"
               onClick={act.onClick}
-              className="px-2.5 py-2 text-xs font-semibold rounded bg-slate-50 dark:bg-slate-800/70 hover:bg-[#EFF6FF] dark:hover:bg-blue-950/50 hover:text-[#2563EB] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-center transition-colors truncate"
+              className="min-h-[44px] sm:min-h-0 px-2.5 py-2 text-xs font-semibold rounded-lg sm:rounded bg-slate-50 dark:bg-slate-800/70 hover:bg-[#EFF6FF] dark:hover:bg-blue-950/50 hover:text-[#2563EB] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-center transition-colors leading-tight"
             >
-              {act.label}
+              <span className="line-clamp-2">{act.label}</span>
             </button>
           ))}
         </div>
@@ -369,25 +370,27 @@ export const DashboardModule: React.FC = () => {
       )}
 
       {/* Charts Row */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div className="xl:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6">
+        <div className="xl:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-4 sm:p-5 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div>
+            <div className="min-w-0">
               <h2 className="text-sm font-bold text-slate-900 dark:text-white font-display">{t('salesVsPurchase')}</h2>
               <p className="text-xs text-slate-500">Live aggregated totals from Firestore transactions</p>
             </div>
-            <div className="inline-flex rounded bg-slate-100 dark:bg-slate-800 p-0.5 text-xs">
+            <div className="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-xs">
               <button
+                type="button"
                 onClick={() => setTrendMode('weekly')}
-                className={`px-3 py-1 rounded font-medium ${
+                className={`min-h-[36px] sm:min-h-0 px-3 py-1 rounded font-medium ${
                   trendMode === 'weekly' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500'
                 }`}
               >
                 7 Days
               </button>
               <button
+                type="button"
                 onClick={() => setTrendMode('monthly')}
-                className={`px-3 py-1 rounded font-medium ${
+                className={`min-h-[36px] sm:min-h-0 px-3 py-1 rounded font-medium ${
                   trendMode === 'monthly' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500'
                 }`}
               >
@@ -395,7 +398,7 @@ export const DashboardModule: React.FC = () => {
               </button>
             </div>
           </div>
-          <div className="h-64 w-full">
+          <div className="h-56 sm:h-64 w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
               {trendMode === 'weekly' ? (
                 <BarChart data={chartData}>
@@ -473,35 +476,55 @@ export const DashboardModule: React.FC = () => {
           {overdueCustomers.length === 0 ? (
             <div className="py-8 text-center text-xs text-slate-500">{t('noRecords')}</div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500">
-                  <tr>
-                    <th className="px-3 py-2 text-left">{t('customer')}</th>
-                    <th className="px-3 py-2 text-right">{t('overdueDays')}</th>
-                    <th className="px-3 py-2 text-right">{t('remainingBalance')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {overdueCustomers.map((c) => (
-                    <tr key={c.customerName}>
-                      <td className="px-3 py-2.5">
-                        <div className="font-semibold text-slate-900 dark:text-white">{c.customerName}</div>
-                        <div className="text-[11px] text-slate-500">{c.phone} · {c.count} bills</div>
-                      </td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">
-                        <span className={`font-semibold ${c.overdueDays > 0 ? 'text-red-600 dark:text-red-400' : 'text-amber-600'}`}>
+            <>
+              <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                {overdueCustomers.map((c) => (
+                  <div key={c.customerName} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900 dark:text-white truncate">{c.customerName}</div>
+                      <div className="text-[11px] text-slate-500">
+                        {c.phone} · {c.count} bills ·{' '}
+                        <span className={c.overdueDays > 0 ? 'text-red-600 font-semibold' : 'text-amber-600'}>
                           {c.overdueDays} {t('days')}
                         </span>
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-bold text-slate-900 dark:text-white tabular-nums">
-                        {formatINR(c.balance)}
-                      </td>
+                      </div>
+                    </div>
+                    <div className="font-bold text-slate-900 dark:text-white tabular-nums shrink-0">
+                      {formatINR(c.balance)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500">
+                    <tr>
+                      <th className="px-3 py-2 text-left">{t('customer')}</th>
+                      <th className="px-3 py-2 text-right">{t('overdueDays')}</th>
+                      <th className="px-3 py-2 text-right">{t('remainingBalance')}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {overdueCustomers.map((c) => (
+                      <tr key={c.customerName}>
+                        <td className="px-3 py-2.5">
+                          <div className="font-semibold text-slate-900 dark:text-white">{c.customerName}</div>
+                          <div className="text-[11px] text-slate-500">{c.phone} · {c.count} bills</div>
+                        </td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">
+                          <span className={`font-semibold ${c.overdueDays > 0 ? 'text-red-600 dark:text-red-400' : 'text-amber-600'}`}>
+                            {c.overdueDays} {t('days')}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-bold text-slate-900 dark:text-white tabular-nums">
+                          {formatINR(c.balance)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
 
@@ -525,33 +548,48 @@ export const DashboardModule: React.FC = () => {
           {lowStockProducts.length === 0 ? (
             <div className="py-8 text-center text-xs text-slate-500">All products are above minimum stock levels.</div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500">
-                  <tr>
-                    <th className="px-3 py-2 text-left">{t('product')}</th>
-                    <th className="px-3 py-2 text-right">{t('currentStock')}</th>
-                    <th className="px-3 py-2 text-right">{t('minStock')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {lowStockProducts.map((p) => (
-                    <tr key={p.id}>
-                      <td className="px-3 py-2.5">
-                        <div className="font-semibold text-slate-900 dark:text-white">{p.name}</div>
-                        <div className="text-[11px] text-slate-500 font-mono">{p.sku}</div>
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-bold text-red-600 dark:text-red-400 tabular-nums">
-                        {formatNumber(p.currentStock)} {p.baseUnit}
-                      </td>
-                      <td className="px-3 py-2.5 text-right text-slate-600 dark:text-slate-400 tabular-nums">
-                        {formatNumber(p.minStock)} {p.baseUnit}
-                      </td>
+            <>
+              <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                {lowStockProducts.map((p) => (
+                  <div key={p.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900 dark:text-white truncate">{p.name}</div>
+                      <div className="text-[11px] text-slate-500 font-mono">{p.sku} · Min: {formatNumber(p.minStock)} {p.baseUnit}</div>
+                    </div>
+                    <div className="font-bold text-red-600 dark:text-red-400 tabular-nums shrink-0">
+                      {formatNumber(p.currentStock)} {p.baseUnit}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500">
+                    <tr>
+                      <th className="px-3 py-2 text-left">{t('product')}</th>
+                      <th className="px-3 py-2 text-right">{t('currentStock')}</th>
+                      <th className="px-3 py-2 text-right">{t('minStock')}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {lowStockProducts.map((p) => (
+                      <tr key={p.id}>
+                        <td className="px-3 py-2.5">
+                          <div className="font-semibold text-slate-900 dark:text-white">{p.name}</div>
+                          <div className="text-[11px] text-slate-500 font-mono">{p.sku}</div>
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-bold text-red-600 dark:text-red-400 tabular-nums">
+                          {formatNumber(p.currentStock)} {p.baseUnit}
+                        </td>
+                        <td className="px-3 py-2.5 text-right text-slate-600 dark:text-slate-400 tabular-nums">
+                          {formatNumber(p.minStock)} {p.baseUnit}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
 

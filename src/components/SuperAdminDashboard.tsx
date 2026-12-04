@@ -408,8 +408,58 @@ export const SuperAdminDashboard: React.FC = () => {
               </form>
             )}
 
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-              <div className="overflow-x-auto">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg overflow-hidden">
+              {/* Mobile Business Cards */}
+              <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                {businesses.length === 0 ? (
+                  <div className="px-4 py-8 text-center text-xs text-slate-500">
+                    No businesses created yet. Create a business or invite an Admin to set up their own business.
+                  </div>
+                ) : (
+                  businesses.map((biz) => (
+                    <div key={biz.id} className="p-4 space-y-2.5 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-slate-900 dark:text-white truncate">{biz.businessName}</div>
+                          <div className="text-[11px] text-slate-500 font-mono">
+                            {biz.gstin || 'Not Registered'} · {biz.fiscalYear}
+                          </div>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase shrink-0 ${
+                            biz.status === 'active' ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {biz.status}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateBusinessStatus(biz.id, {
+                              status: biz.status === 'active' ? 'inactive' : 'active',
+                            })
+                          }
+                          className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold"
+                        >
+                          {biz.status === 'active' ? 'Disable' : 'Enable'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => selectBusiness(biz.id)}
+                          className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white font-semibold"
+                        >
+                          Open ERP
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 dark:bg-slate-800/70 text-[11px] uppercase text-slate-500">
                     <tr>
@@ -776,8 +826,20 @@ export const SuperAdminDashboard: React.FC = () => {
 
         {/* TAB 3: PLATFORM AUDIT LOGS */}
         {tab === 'audit' && (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-            <div className="overflow-x-auto">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg overflow-hidden">
+            <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {auditLogs.slice(0, 100).map((log) => (
+                <div key={log.id} className="p-3.5 space-y-1 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-[#2563EB] uppercase">{log.module}</span>
+                    <span className="font-mono text-[11px] text-slate-500">{log.orgId}</span>
+                  </div>
+                  <div className="font-semibold text-slate-900 dark:text-white">{log.summary}</div>
+                  <div className="text-[11px] text-slate-500">{log.userEmail} · {log.action}</div>
+                </div>
+              ))}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800/70 text-[11px] uppercase text-slate-500">
                   <tr>

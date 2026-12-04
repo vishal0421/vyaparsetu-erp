@@ -837,7 +837,7 @@ export const ReportsModule: React.FC = () => {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5 min-w-0">
       {/* Header */}
       <div className="no-print flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
@@ -846,22 +846,24 @@ export const ReportsModule: React.FC = () => {
             {t('nav_reports')}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Live Firestore analytics across 13 operational & accounting ledgers · {startDate} to {endDate}
+            Live Firestore analytics · {startDate} to {endDate}
           </p>
         </div>
 
         {/* Export Actions */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2">
           {canExport && !activeDef.restricted && (
             <>
               <button
+                type="button"
                 onClick={() => downloadCSV(`${reportKey}_${todayISO()}.csv`, reportData.headers, filteredRows)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg sm:rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                {t('exportCSV')}
+                <span>{t('exportCSV')}</span>
               </button>
               <button
+                type="button"
                 onClick={() =>
                   downloadReportPDF(
                     reportData.title,
@@ -872,31 +874,52 @@ export const ReportsModule: React.FC = () => {
                     reportData.footerSummary
                   )
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg sm:rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <FileText className="w-3.5 h-3.5 text-red-600" />
-                {t('exportPDF')}
+                <span>{t('exportPDF')}</span>
               </button>
             </>
           )}
           <button
+            type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded bg-[#0F172A] hover:bg-slate-800 text-white"
+            className="min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg sm:rounded bg-[#0F172A] hover:bg-slate-800 text-white"
           >
             <Printer className="w-3.5 h-3.5" />
-            {t('print')}
+            <span>{t('print')}</span>
           </button>
         </div>
       </div>
 
-      {/* Report Selector Grid (13 reports) */}
-      <div className="no-print bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-7 gap-2">
+      {/* Report Selector: Clean dropdown on mobile + grid on sm+ */}
+      <div className="no-print bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-3">
+        <div className="sm:hidden">
+          <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1.5">
+            {t('nav_reports')}
+          </label>
+          <select
+            value={reportKey}
+            onChange={(e) => {
+              setReportKey(e.target.value as ReportKey);
+              setPage(1);
+            }}
+            className="w-full h-11 px-3 text-sm font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+          >
+            {reportDefinitions.map((def) => (
+              <option key={def.key} value={def.key}>
+                {lang === 'gu' ? def.labelGu : def.labelEn} {def.restricted ? '(Locked)' : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="hidden sm:grid sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-7 gap-2">
           {reportDefinitions.map((def) => {
             const active = reportKey === def.key;
             return (
               <button
                 key={def.key}
+                type="button"
                 onClick={() => {
                   setReportKey(def.key);
                   setPage(1);
@@ -918,15 +941,16 @@ export const ReportsModule: React.FC = () => {
       </div>
 
       {/* Filters Bar */}
-      <div className="no-print bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 flex flex-wrap items-end gap-3">
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Period Preset</label>
-          <div className="inline-flex rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-0.5">
+      <div className="no-print bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-3.5 sm:p-4 grid grid-cols-1 sm:flex sm:flex-wrap sm:items-end gap-3">
+        <div className="w-full sm:w-auto">
+          <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">{t('dateRange')}</label>
+          <div className="grid grid-cols-5 sm:inline-flex rounded-lg sm:rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-0.5 gap-0.5">
             {(['today', 'yesterday', 'week', 'month', 'all'] as const).map((p) => (
               <button
                 key={p}
+                type="button"
                 onClick={() => applyPreset(p)}
-                className={`px-2.5 py-1.5 text-[11px] font-semibold rounded transition-colors ${
+                className={`min-h-[38px] sm:min-h-0 px-1.5 sm:px-2.5 py-1.5 text-[11px] font-semibold rounded transition-colors truncate ${
                   preset === p ? 'bg-[#2563EB] text-white' : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
@@ -944,35 +968,37 @@ export const ReportsModule: React.FC = () => {
           </div>
         </div>
 
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">From</label>
-          <input
-            type="date"
-            value={startDate}
-            onChange={(e) => {
-              setPreset('custom');
-              setStartDate(e.target.value);
-              setPage(1);
-            }}
-            className="h-9 px-2.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-          />
-        </div>
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">To</label>
-          <input
-            type="date"
-            value={endDate}
-            onChange={(e) => {
-              setPreset('custom');
-              setEndDate(e.target.value);
-              setPage(1);
-            }}
-            className="h-9 px-2.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-          />
+        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-end sm:gap-3">
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">From</label>
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => {
+                setPreset('custom');
+                setStartDate(e.target.value);
+                setPage(1);
+              }}
+              className="w-full h-11 sm:h-9 px-2.5 text-sm sm:text-xs rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">To</label>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => {
+                setPreset('custom');
+                setEndDate(e.target.value);
+                setPage(1);
+              }}
+              className="w-full h-11 sm:h-9 px-2.5 text-sm sm:text-xs rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+            />
+          </div>
         </div>
 
         {reportKey === 'customer_ledger' && (
-          <div className="min-w-[220px]">
+          <div className="w-full sm:w-auto sm:min-w-[220px]">
             <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">{t('customer')}</label>
             <select
               value={selectedCustomerId || customers[0]?.id || ''}
@@ -980,7 +1006,7 @@ export const ReportsModule: React.FC = () => {
                 setSelectedCustomerId(e.target.value);
                 setPage(1);
               }}
-              className="w-full h-9 px-2.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              className="w-full h-11 sm:h-9 px-2.5 text-sm sm:text-xs rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
             >
               {customers.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -992,7 +1018,7 @@ export const ReportsModule: React.FC = () => {
         )}
 
         {reportKey === 'vendor_ledger' && (
-          <div className="min-w-[220px]">
+          <div className="w-full sm:w-auto sm:min-w-[220px]">
             <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">{t('vendor')}</label>
             <select
               value={selectedVendorId || vendors[0]?.id || ''}
@@ -1000,7 +1026,7 @@ export const ReportsModule: React.FC = () => {
                 setSelectedVendorId(e.target.value);
                 setPage(1);
               }}
-              className="w-full h-9 px-2.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              className="w-full h-11 sm:h-9 px-2.5 text-sm sm:text-xs rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
             >
               {vendors.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -1011,10 +1037,10 @@ export const ReportsModule: React.FC = () => {
           </div>
         )}
 
-        <div className="flex-1 min-w-[200px]">
+        <div className="w-full sm:flex-1 sm:min-w-[200px]">
           <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">{t('search')}</label>
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3 sm:top-2.5" />
             <input
               value={search}
               onChange={(e) => {
@@ -1022,7 +1048,7 @@ export const ReportsModule: React.FC = () => {
                 setPage(1);
               }}
               placeholder="Filter rows..."
-              className="w-full h-9 pl-8 pr-3 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              className="w-full h-11 sm:h-9 pl-9 pr-3 text-sm sm:text-xs rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
             />
           </div>
         </div>
@@ -1097,7 +1123,40 @@ export const ReportsModule: React.FC = () => {
               )}
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile Key-Value Cards (No forced horizontal scroll) */}
+            <div className="md:hidden print:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {pagedRows.length === 0 ? (
+                <div className="px-4 py-10 text-center text-xs text-slate-500">{t('noRecords')}</div>
+              ) : (
+                pagedRows.map((row, rIdx) => (
+                  <div key={rIdx} className="p-3.5 space-y-1.5 text-xs">
+                    {row.map((cell, cIdx) => {
+                      const header = reportData.headers[cIdx] || `Col ${cIdx + 1}`;
+                      const sCell = String(cell);
+                      const isMoney = sCell.includes('₹');
+                      return (
+                        <div key={cIdx} className="flex items-start justify-between gap-3">
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 shrink-0">
+                            {header}
+                          </span>
+                          <span
+                            className={`text-right break-words min-w-0 ${
+                              cIdx === 0 || isMoney
+                                ? 'font-bold text-slate-900 dark:text-white tabular-nums'
+                                : 'text-slate-700 dark:text-slate-200'
+                            }`}
+                          >
+                            {sCell}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="hidden md:block print:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -1149,7 +1208,7 @@ export const ReportsModule: React.FC = () => {
                   <button
                     disabled={safePage <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40"
+                    className="min-h-[38px] sm:min-h-0 px-3 py-1 rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40"
                   >
                     Prev
                   </button>
@@ -1159,7 +1218,7 @@ export const ReportsModule: React.FC = () => {
                   <button
                     disabled={safePage >= totalPages}
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40"
+                    className="min-h-[38px] sm:min-h-0 px-3 py-1 rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40"
                   >
                     Next
                   </button>

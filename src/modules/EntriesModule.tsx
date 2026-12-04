@@ -24,22 +24,23 @@ export const EntriesModule: React.FC = () => {
     : allowedTabs[0]?.id || 'sales';
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5 min-w-0">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white font-display">{t('nav_entries')}</h1>
+        <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white font-display">{t('nav_entries')}</h1>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t('nav_entries_sub')}</p>
       </div>
 
       {/* Sub-module navigation tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
         {tabs.map((tb) => {
           const active = currentTab === tb.id;
           return (
             <button
               key={tb.id}
+              type="button"
               onClick={() => setEntriesTab(tb.id)}
               disabled={!tb.visible}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-[38px] px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                 !tb.visible
                   ? 'opacity-40 cursor-not-allowed bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400'
                   : active

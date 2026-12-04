@@ -189,26 +189,26 @@ export const WorkerManagementTab: React.FC = () => {
   }, [workerEntries, search]);
 
   const inputCls =
-    'w-full h-9 px-3 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:border-[#2563EB]';
+    'w-full h-11 sm:h-9 px-3 text-sm sm:text-xs rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-600/15';
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5 min-w-0">
       {/* Top Date & Shift Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3.5">
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-3.5">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3">
           <div className="flex items-center gap-2 text-xs">
-            <span className="font-semibold text-slate-500">{t('date')}:</span>
+            <span className="font-semibold text-slate-500 shrink-0">{t('date')}:</span>
             <input
               type="date"
               value={entryDate}
               onChange={(e) => setEntryDate(e.target.value)}
-              className="h-8 px-2.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              className="flex-1 sm:flex-none h-11 sm:h-8 px-2.5 text-sm sm:text-xs rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
             />
           </div>
           <select
             value={shift}
             onChange={(e) => setShift(e.target.value)}
-            className="h-8 px-2.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+            className="h-11 sm:h-8 px-2.5 text-sm sm:text-xs rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
           >
             <option>Shift A (Day: 08:00 - 17:00)</option>
             <option>Shift B (Evening: 17:00 - 01:00)</option>
@@ -218,7 +218,7 @@ export const WorkerManagementTab: React.FC = () => {
         <button
           type="button"
           onClick={() => setQuickModal('worker')}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded bg-[#0F172A] text-white hover:bg-slate-800"
+          className="w-full sm:w-auto min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg sm:rounded bg-[#0F172A] text-white hover:bg-slate-800"
         >
           <Plus className="w-3.5 h-3.5" />
           {t('addWorker')}
@@ -288,7 +288,7 @@ export const WorkerManagementTab: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold mb-1">{t('wageType')}</label>
-                <div className="grid grid-cols-3 gap-1 p-0.5 rounded bg-slate-100 dark:bg-slate-800 h-9">
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 min-h-[44px] sm:min-h-0 sm:h-9">
                   {(['piece', 'daily', 'hourly'] as const).map((wt) => (
                     <button
                       key={wt}
@@ -297,7 +297,7 @@ export const WorkerManagementTab: React.FC = () => {
                         setWageType(wt);
                         setUnit(wt === 'daily' ? 'Day' : wt === 'hourly' ? 'Hours' : 'Pieces');
                       }}
-                      className={`text-[11px] font-semibold rounded transition-colors ${
+                      className={`text-[11px] font-semibold rounded-md transition-colors ${
                         wageType === wt ? 'bg-[#0F172A] text-white' : 'text-slate-600 dark:text-slate-300'
                       }`}
                     >
@@ -366,25 +366,25 @@ export const WorkerManagementTab: React.FC = () => {
               <button
                 type="submit"
                 disabled={savingEntry || !can('workers', 'add')}
-                className="px-5 py-2 text-xs font-bold rounded bg-[#2563EB] hover:bg-blue-700 text-white disabled:opacity-60"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-5 py-2 text-xs font-bold rounded-lg sm:rounded bg-[#2563EB] hover:bg-blue-700 text-white disabled:opacity-60"
               >
                 {savingEntry ? t('saving') : `+ ${t('save')}`}
               </button>
             </div>
           </form>
 
-          {/* Daily Floor Wage Sheet (Desktop Table + Mobile Cards matching screen_d03b1909.png!) */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          {/* Daily Floor Wage Sheet */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg overflow-hidden">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <h3 className="text-sm font-bold font-display">{t('dailyWageSheet')} ({filteredEntries.length})</h3>
               <div className="flex items-center gap-2">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                <div className="relative flex-1 sm:flex-none">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-3 sm:top-2" />
                   <input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Search worker..."
-                    className="h-8 pl-7 pr-2.5 text-xs rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                    className="w-full sm:w-44 h-10 sm:h-8 pl-8 pr-2.5 text-xs rounded-lg sm:rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
                   />
                 </div>
                 <button
@@ -408,7 +408,7 @@ export const WorkerManagementTab: React.FC = () => {
                       ])
                     )
                   }
-                  className="inline-flex items-center gap-1 h-8 px-2.5 text-xs font-semibold rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="inline-flex items-center gap-1 h-10 sm:h-8 px-3 text-xs font-semibold rounded-lg sm:rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 shrink-0"
                 >
                   <Download className="w-3.5 h-3.5" /> CSV
                 </button>
@@ -476,37 +476,54 @@ export const WorkerManagementTab: React.FC = () => {
               </table>
             </div>
 
-            {/* Mobile Card Layout (Exact Match to Stitch screen_d03b1909.png!) */}
+            {/* Mobile Card Layout */}
             <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
-              {filteredEntries.slice(0, 25).map((e) => (
-                <div key={e.id} className="p-4 space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="text-sm font-bold text-slate-900 dark:text-white">{e.workerName}</div>
-                      <div className="text-[11px] text-slate-500 font-mono">{e.workerCode} · {e.entryDate}</div>
+              {filteredEntries.length === 0 ? (
+                <div className="px-4 py-10 text-center text-xs text-slate-500">{t('noRecords')}</div>
+              ) : (
+                filteredEntries.slice(0, 25).map((e) => (
+                  <div key={e.id} className={`p-3.5 space-y-2 ${e.status === 'reversed' ? 'opacity-50' : ''}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-slate-900 dark:text-white truncate">{e.workerName}</div>
+                        <div className="text-[11px] text-slate-500 font-mono">{e.workerCode} · {e.entryDate}</div>
+                      </div>
+                      <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 shrink-0">{e.attendance}</span>
                     </div>
-                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">{e.attendance}</span>
-                  </div>
-                  <div className="p-2.5 rounded bg-slate-50 dark:bg-slate-800/70 text-xs flex justify-between">
-                    <span className="truncate">{e.workDescription}</span>
-                    <span className="font-semibold tabular-nums shrink-0 ml-2">
-                      {formatNumber(e.quantity)} {e.unit} @ ₹{e.rate}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs pt-1">
-                    <div>
-                      <span className="text-slate-500">{t('grossWage')}: </span>
-                      <strong className="tabular-nums">{formatINR(e.grossAmount)}</strong>
-                      {e.advancePaid > 0 && (
-                        <span className="text-red-600 ml-1.5 tabular-nums">(-{formatINR(e.advancePaid)})</span>
-                      )}
+                    <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 text-xs flex justify-between gap-2">
+                      <span className="truncate">{e.workDescription}</span>
+                      <span className="font-semibold tabular-nums shrink-0">
+                        {formatNumber(e.quantity)} {e.unit} @ ₹{e.rate}
+                      </span>
                     </div>
-                    <div className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                      {t('netPay')}: {formatINR(e.remainingWages)}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
+                      <div>
+                        <span className="text-slate-500">{t('grossWage')}: </span>
+                        <strong className="tabular-nums">{formatINR(e.grossAmount)}</strong>
+                        {e.advancePaid > 0 && (
+                          <span className="text-red-600 ml-1.5 tabular-nums">(-{formatINR(e.advancePaid)})</span>
+                        )}
+                      </div>
+                      <div className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                        {t('netPay')}: {formatINR(e.remainingWages)}
+                      </div>
                     </div>
+                    {e.status === 'active' && can('workers', 'delete') && (
+                      <div className="pt-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            reverseWorkerEntry(e.id, 'Authorized reversal').then(() => notify('success', 'Entry reversed.'))
+                          }
+                          className="min-h-[36px] inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-lg border border-red-200 dark:border-red-900/40 text-red-600 hover:bg-red-50"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" /> {t('reverse')}
+                        </button>
+                      </div>
+                    )}
                   </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         </div>
@@ -617,14 +634,14 @@ export const WorkerManagementTab: React.FC = () => {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="py-2 px-3 text-xs font-semibold rounded border border-slate-300 dark:border-slate-700 flex items-center justify-center gap-1.5"
+                className="min-h-[44px] sm:min-h-0 py-2 px-3 text-xs font-semibold rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 flex items-center justify-center gap-1.5"
               >
                 <Printer className="w-3.5 h-3.5" /> {t('print')}
               </button>
               <button
                 type="submit"
                 disabled={savingSlip || !can('workers', 'add')}
-                className="py-2 px-3 text-xs font-bold rounded bg-[#0F172A] hover:bg-slate-800 text-white flex items-center justify-center gap-1.5 disabled:opacity-60"
+                className="min-h-[44px] sm:min-h-0 py-2 px-3 text-xs font-bold rounded-lg sm:rounded bg-[#0F172A] hover:bg-slate-800 text-white flex items-center justify-center gap-1.5 disabled:opacity-60"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 {savingSlip ? '...' : t('postAdvance')}

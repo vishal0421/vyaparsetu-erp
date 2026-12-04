@@ -4,6 +4,8 @@ import {
   Bell,
   Building2,
   Check,
+  ChevronDown,
+  ChevronUp,
   Database,
   Download,
   Eye,
@@ -134,6 +136,7 @@ export const SettingsAdminModule: React.FC = () => {
   const [newRoleName, setNewRoleName] = useState('');
   const [newRoleNameGu, setNewRoleNameGu] = useState('');
   const [newRoleDesc, setNewRoleDesc] = useState('');
+  const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({ sales: true });
 
   // Audit filter
   const [auditSearch, setAuditSearch] = useState('');
@@ -161,13 +164,19 @@ export const SettingsAdminModule: React.FC = () => {
 
   const toggleMatrixCell = (mod: ModuleKey, act: ActionKey) => {
     if (!roleDraft || roleDraft.id === 'admin' || roleDraft.roleKey === 'admin') return;
+    const currentAllowed = Boolean(roleDraft.modules[mod]?.[act]);
+    if (!currentAllowed && (act === 'delete' || act === 'approve')) {
+      if (!window.confirm(t('permConfirmHighImpact'))) {
+        return;
+      }
+    }
     setRoleDraft({
       ...roleDraft,
       modules: {
         ...roleDraft.modules,
         [mod]: {
           ...roleDraft.modules[mod],
-          [act]: !roleDraft.modules[mod]?.[act],
+          [act]: !currentAllowed,
         },
       },
     });
@@ -414,59 +423,60 @@ export const SettingsAdminModule: React.FC = () => {
   });
 
   return (
-    <div className="space-y-5 pb-20">
-      {/* Governance Header Card (Matching Stitch screen_13a7fb1d.png) */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-start gap-3.5">
-          <div className="w-11 h-11 rounded-lg bg-[#0F172A] text-white flex items-center justify-center shrink-0">
+    <div className="space-y-4 sm:space-y-5 pb-24 min-w-0">
+      {/* Simplified Mobile-First Settings Header */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-lg bg-[#0F172A] text-white flex items-center justify-center shrink-0">
             <Shield className="w-5 h-5" />
           </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg font-bold text-slate-900 dark:text-white font-display">
-                {lang === 'gu' ? 'સેટિંગ્સ અને ગવર્નન્સ હબ' : 'Settings & Governance Hub'}
-              </h1>
-              <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded bg-blue-50 dark:bg-blue-950/60 text-[#2563EB] dark:text-blue-400 border border-blue-200 dark:border-blue-900">
-                Tier-1 Access Control
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Granular User Roles, Field Mandates, Automated Invoice PDF Dispatch & Immutable Audit Trail
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white font-display">
+              {t('settingsTitleSimple')}
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+              {t('settingsSubSimple')}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-6 lg:divide-x lg:divide-slate-200 dark:lg:divide-slate-800">
+        <div className="grid grid-cols-3 gap-2 sm:gap-5 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-slate-800 lg:divide-x lg:divide-slate-200 dark:lg:divide-slate-800">
           <div className="lg:pl-5 first:pl-0">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Active Users</div>
-            <div className="text-base font-bold text-slate-900 dark:text-white tabular-nums mt-0.5">
-              {activeUsersCount} <span className="text-xs font-normal text-slate-400">/ {users.length} Total</span>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              {lang === 'gu' ? 'સક્રિય યુઝર્સ' : 'Active Users'}
+            </div>
+            <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tabular-nums mt-0.5">
+              {activeUsersCount} <span className="text-xs font-normal text-slate-400">/ {users.length}</span>
             </div>
           </div>
           <div className="lg:pl-5">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Defined Roles</div>
-            <div className="text-base font-bold text-[#2563EB] dark:text-blue-400 tabular-nums mt-0.5">
-              {roles.length} Roles
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              {lang === 'gu' ? 'ભૂમિકાઓ' : 'Roles'}
+            </div>
+            <div className="text-sm sm:text-base font-bold text-[#2563EB] dark:text-blue-400 tabular-nums mt-0.5">
+              {roles.length}
             </div>
           </div>
           <div className="lg:pl-5">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Audit Status</div>
-            <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              Synchronized ({auditLogs.length})
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              {lang === 'gu' ? 'ઓડિટ લોગ' : 'Audit Logs'}
+            </div>
+            <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1.5 tabular-nums">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+              {auditLogs.length}
             </div>
           </div>
         </div>
       </div>
 
-      {/* Sub-Tabs Navigation (Stitch Executive Tab Bar) */}
-      <div className="flex flex-wrap gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-1.5">
+      {/* Sub-Tabs Navigation (Horizontal scroll on mobile, wrap on desktop) */}
+      <div className="flex items-center lg:flex-wrap gap-1.5 overflow-x-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-1.5">
         {[
           { id: 'profile' as const, label: lang === 'gu' ? 'વ્યવસાય અને ઇનવોઇસ' : 'Business & Invoice', icon: Building2 },
           { id: 'users' as const, label: lang === 'gu' ? `વપરાશકર્તા (${users.length})` : `Users (${users.length})`, icon: Users },
-          { id: 'permissions' as const, label: lang === 'gu' ? 'ભૂમિકા અને પરવાનગીઓ' : 'Permissions Matrix', icon: Shield },
-          { id: 'fields' as const, label: lang === 'gu' ? 'ક્ષેત્ર રૂપરેખાંકન' : 'Field Visibility', icon: Eye },
-          { id: 'notifications' as const, label: lang === 'gu' ? 'સૂચનાઓ અને PWA' : 'Alerts, Theme & Data', icon: Bell },
+          { id: 'permissions' as const, label: lang === 'gu' ? 'ભૂમિકા અને પરવાનગીઓ' : 'Permissions', icon: Shield },
+          { id: 'fields' as const, label: lang === 'gu' ? 'ક્ષેત્ર રૂપરેખાંકન' : 'Field Rules', icon: Eye },
+          { id: 'notifications' as const, label: lang === 'gu' ? 'સૂચનાઓ અને PWA' : 'Alerts & Data', icon: Bell },
           { id: 'audit' as const, label: lang === 'gu' ? 'ઓડિટ લોગ્સ' : 'Audit Logs', icon: Activity },
         ].map((item) => {
           const Icon = item.icon;
@@ -474,14 +484,15 @@ export const SettingsAdminModule: React.FC = () => {
           return (
             <button
               key={item.id}
+              type="button"
               onClick={() => setTab(item.id)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center gap-2 min-h-[42px] sm:min-h-[36px] px-3.5 py-2 rounded-lg sm:rounded text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 active
                   ? 'bg-[#0F172A] text-white dark:bg-[#2563EB]'
                   : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" />
+              <Icon className="w-3.5 h-3.5 shrink-0" />
               {item.label}
             </button>
           );
@@ -705,13 +716,57 @@ export const SettingsAdminModule: React.FC = () => {
           </div>
 
           {/* Email Dispatch Jobs Queue */}
-          <div className="xl:col-span-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+          <div className="xl:col-span-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white font-display">
                 Invoice Email Delivery Log ({emailJobs.length})
               </h3>
             </div>
-            <div className="overflow-x-auto">
+            {/* Mobile Email Job Cards */}
+            <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {emailJobs.length === 0 ? (
+                <div className="px-4 py-8 text-center text-xs text-slate-500">
+                  No automated or manual invoice email jobs recorded yet.
+                </div>
+              ) : (
+                emailJobs.map((job) => (
+                  <div key={job.id} className="p-4 space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-mono font-bold text-slate-900 dark:text-white">{job.invoiceNumber}</div>
+                        <div className="font-semibold text-slate-700 dark:text-slate-200 truncate">{job.customerName}</div>
+                        <div className="text-[11px] text-slate-500 truncate">{job.recipientEmail}</div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase shrink-0 ${
+                          job.status === 'sent'
+                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            : job.status === 'not_configured'
+                            ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                            : 'bg-red-50 text-red-700 dark:bg-red-950/60 dark:text-red-300'
+                        }`}
+                      >
+                        {job.status}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="text-[11px] text-slate-500 truncate">{job.lastError || 'OK'}</span>
+                      <button
+                        type="button"
+                        disabled={retryingJobId === job.id}
+                        onClick={() => handleRetryEmail(job.saleId, job.id)}
+                        className="min-h-[36px] inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold shrink-0"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${retryingJobId === job.id ? 'animate-spin' : ''}`} />
+                        Retry
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800/70 text-[11px] uppercase text-slate-500">
                   <tr>
@@ -813,19 +868,19 @@ export const SettingsAdminModule: React.FC = () => {
                 value={staffInviteEmail}
                 onChange={(e) => setStaffInviteEmail(e.target.value)}
                 placeholder="Staff email (Google or Email login)"
-                className="h-9 px-3 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                className="h-11 sm:h-9 px-3 text-sm sm:text-xs rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
               />
               <input
                 type="text"
                 value={staffInviteName}
                 onChange={(e) => setStaffInviteName(e.target.value)}
                 placeholder="Staff Name"
-                className="h-9 px-3 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                className="h-11 sm:h-9 px-3 text-sm sm:text-xs rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
               />
               <select
                 value={staffInviteRoleId}
                 onChange={(e) => setStaffInviteRoleId(e.target.value)}
-                className="h-9 px-2.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                className="h-11 sm:h-9 px-2.5 text-sm sm:text-xs rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
               >
                 {roles
                   .filter((r) => (r.roleKey || r.id) !== 'admin' && (r.roleKey || r.id) !== 'super_admin')
@@ -841,7 +896,7 @@ export const SettingsAdminModule: React.FC = () => {
               <button
                 type="submit"
                 disabled={saving}
-                className="h-9 px-4 text-xs font-semibold rounded bg-[#2563EB] hover:bg-blue-700 text-white disabled:opacity-60"
+                className="min-h-[44px] sm:min-h-0 h-11 sm:h-9 px-4 text-xs font-semibold rounded-lg sm:rounded bg-[#2563EB] hover:bg-blue-700 text-white disabled:opacity-60"
               >
                 Send Staff Invite
               </button>
@@ -883,7 +938,111 @@ export const SettingsAdminModule: React.FC = () => {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile User Cards */}
+            <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {users.map((u) => {
+                const isSelf = u.uid === userProfile?.uid;
+                const targetIsProtectedAdmin =
+                  isBusinessAdmin && (u.platformRole === 'super_admin' || u.platformRole === 'business_admin' || u.roleId === 'admin' || u.roleId === 'super_admin');
+                const assignableRoles = roles.filter((r) => {
+                  const key = r.roleKey || r.id.replace(`${activeBusinessId}__`, '');
+                  if (key === 'super_admin') return false;
+                  if (isBusinessAdmin && key === 'admin') return false;
+                  return true;
+                });
+                return (
+                  <div key={u.uid} className="p-4 space-y-3 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                          {u.displayName} {isSelf && <span className="text-[11px] text-[#2563EB] ml-1">(You)</span>}
+                        </div>
+                        <div className="text-xs text-slate-500 truncate">{u.email}</div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase shrink-0 ${
+                          u.active
+                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                        }`}
+                      >
+                        {u.active ? 'Active' : 'Pending'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2">
+                      <select
+                        disabled={isSelf || targetIsProtectedAdmin}
+                        value={u.roleId}
+                        onChange={async (e) => {
+                          const nextRoleId = e.target.value;
+                          const roleObj = roles.find(
+                            (r) => (r.roleKey || r.id.replace(`${activeBusinessId}__`, '')) === nextRoleId || r.id === nextRoleId
+                          );
+                          try {
+                            await updateUserAccount(
+                              u.uid,
+                              { roleId: nextRoleId, roleName: roleObj?.name || nextRoleId },
+                              true,
+                              {
+                                callerPlatformRole: isSuperAdmin ? 'super_admin' : 'business_admin',
+                                callerBusinessId: activeBusinessId,
+                              }
+                            );
+                            notify('success', `Updated role for ${u.displayName} to ${roleObj?.name || nextRoleId}.`);
+                          } catch (err) {
+                            notify('error', err instanceof Error ? err.message : 'Role update failed.');
+                          }
+                        }}
+                        className="w-full h-11 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 disabled:opacity-50"
+                      >
+                        <option value="pending">Pending Approval</option>
+                        {assignableRoles.map((r) => {
+                          const key = r.roleKey || r.id.replace(`${activeBusinessId}__`, '');
+                          return (
+                            <option key={r.id} value={key}>
+                              {r.name}
+                            </option>
+                          );
+                        })}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={isSelf || targetIsProtectedAdmin}
+                        onClick={async () => {
+                          const nextActive = !u.active;
+                          const nextRoleId = nextActive && u.roleId === 'pending' ? 'sales_rep' : u.roleId;
+                          const nextRoleName =
+                            roles.find((r) => (r.roleKey || r.id) === nextRoleId)?.name || u.roleName || nextRoleId;
+                          try {
+                            await updateUserAccount(
+                              u.uid,
+                              { active: nextActive, roleId: nextRoleId, roleName: nextRoleName },
+                              true,
+                              {
+                                callerPlatformRole: isSuperAdmin ? 'super_admin' : 'business_admin',
+                                callerBusinessId: activeBusinessId,
+                              }
+                            );
+                            notify('success', `${u.displayName} is now ${nextActive ? 'Active' : 'Disabled'}.`);
+                          } catch (err) {
+                            notify('error', err instanceof Error ? err.message : 'Status update failed.');
+                          }
+                        }}
+                        className={`w-full min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40 ${
+                          u.active
+                            ? 'border border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900/50 dark:hover:bg-red-950/40'
+                            : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                        }`}
+                      >
+                        {u.active ? 'Deactivate' : 'Approve & Activate'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800/70 text-[11px] uppercase text-slate-500">
                   <tr>
@@ -1001,67 +1160,184 @@ export const SettingsAdminModule: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: GRANULAR PERMISSION MATRIX (Faithful to Stitch screen_13a7fb1d.png) */}
+      {/* TAB 3: GRANULAR PERMISSION MATRIX (Mobile Accordion Cards + Desktop Matrix) */}
       {tab === 'permissions' && roleDraft && (
         <div className="space-y-4">
-          {/* Role Selector Strip */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-slate-500 mr-1">
-                {lang === 'gu' ? 'સિલેક્ટ રોલ:' : 'Select Role:'}
-              </span>
-              {roles.map((r) => {
-                const selected = r.id === selectedRoleId;
-                return (
-                  <button
-                    key={r.id}
-                    onClick={() => handleSelectRole(r.id)}
-                    className={`px-3 py-1.5 rounded text-xs font-semibold border transition-colors ${
-                      selected
-                        ? 'bg-[#2563EB] text-white border-[#2563EB]'
-                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-slate-400'
-                    }`}
+          {/* Role Selector Card */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="sm:hidden space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+                  {t('selectRoleLabel')}
+                </label>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={selectedRoleId}
+                    onChange={(e) => handleSelectRole(e.target.value)}
+                    className="flex-1 min-w-0 h-11 px-3 text-sm font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
                   >
-                    {lang === 'gu' && r.nameGu ? `${r.nameGu} (${r.name})` : r.name}
+                    {roles.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {lang === 'gu' && r.nameGu ? `${r.nameGu} (${r.name})` : r.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewRoleModal(true)}
+                    className="h-11 px-3 inline-flex items-center gap-1 rounded-lg text-xs font-semibold text-[#2563EB] bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{lang === 'gu' ? 'નવી' : 'New'}</span>
                   </button>
-                );
-              })}
-              <button
-                onClick={() => setShowNewRoleModal(true)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold text-[#2563EB] bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 hover:bg-blue-100"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                {lang === 'gu' ? 'નવી ભૂમિકા બનાવો' : 'Create Role'}
-              </button>
+                </div>
+              </div>
+
+              <div className="hidden sm:flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-slate-500 mr-1">
+                  {t('selectRoleLabel')}:
+                </span>
+                {roles.map((r) => {
+                  const selected = r.id === selectedRoleId;
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => handleSelectRole(r.id)}
+                      className={`px-3 py-1.5 rounded text-xs font-semibold border transition-colors ${
+                        selected
+                          ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-slate-400'
+                      }`}
+                    >
+                      {lang === 'gu' && r.nameGu ? `${r.nameGu} (${r.name})` : r.name}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setShowNewRoleModal(true)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold text-[#2563EB] bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 hover:bg-blue-100"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  {t('createRoleBtn')}
+                </button>
+              </div>
             </div>
-            <div className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded px-3 py-2">
-              <strong>{roleDraft.name}:</strong> {roleDraft.description}
-              {(roleDraft.id === 'admin' || roleDraft.roleKey === 'admin') && ' (Business Admin always retains full workspace access to prevent lockout.)'}
+
+            <div className="text-xs text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg px-3.5 py-2.5 leading-relaxed">
+              <strong>{lang === 'gu' && roleDraft.nameGu ? `${roleDraft.nameGu} (${roleDraft.name})` : roleDraft.name}:</strong>{' '}
+              {roleDraft.description}
+              {(roleDraft.id === 'admin' || roleDraft.roleKey === 'admin') && (
+                <div className="mt-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  {t('protectedRoleNote')}
+                </div>
+              )}
             </div>
           </div>
 
-          {/* 4-Level Granular Permission Matrix Table */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded bg-[#2563EB] text-white flex items-center justify-center">
+          {/* Module Permissions Section */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg overflow-hidden">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-[#2563EB] text-white flex items-center justify-center shrink-0">
                   <Sliders className="w-4 h-4" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white font-display">
-                    {lang === 'gu' ? 'સૂક્ષ્મ પરવાનગી મેટ્રિક્સ (Granular Permission Matrix)' : 'Granular Permission Matrix'}
+                    {lang === 'gu' ? 'મોડ્યુલ મુજબ પરવાનગીઓ' : 'Module Permissions'}
                   </h2>
-                  <p className="text-[11px] text-slate-500">
-                    Enforced across both UI navigation and live Firestore Security Rules
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {lang === 'gu' ? 'દરેક વિભાગ ખોલીને સરળ સ્વિચ ચાલુ/બંધ કરો' : 'Tap any module to toggle access switches'}
                   </p>
                 </div>
               </div>
-              <span className="px-2.5 py-1 rounded text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900">
-                Protected Mode
+              <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900 shrink-0">
+                Protected
               </span>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile & Tablet Expandable Accordions (< lg) */}
+            <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {ALL_MODULE_KEYS.map((mod) => {
+                const meta = MODULE_META[mod];
+                const perms = roleDraft.modules[mod];
+                const isExpanded = Boolean(expandedModules[mod]);
+                const enabledCount = ACTION_KEYS.filter((a) => Boolean(perms?.[a.key])).length;
+                const isAdminLocked = roleDraft.id === 'admin' || roleDraft.roleKey === 'admin';
+                const localizedActions: Array<{ key: ActionKey; label: string }> = [
+                  { key: 'view', label: t('permView') },
+                  { key: 'add', label: t('permAdd') },
+                  { key: 'edit', label: t('permEdit') },
+                  { key: 'delete', label: t('permDelete') },
+                  { key: 'export', label: t('permExport') },
+                  { key: 'approve', label: t('permApprove') },
+                ];
+                return (
+                  <div key={mod}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedModules((prev) => ({ ...prev, [mod]: !prev[mod] }))
+                      }
+                      className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                          {lang === 'gu' ? meta.gu : meta.en}
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate">{meta.desc}</div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 dark:bg-blue-950/50 text-[#2563EB] dark:text-blue-400 tabular-nums">
+                          {enabledCount}/{ACTION_KEYS.length}
+                        </span>
+                        {isExpanded ? (
+                          <ChevronUp className="w-4 h-4 text-slate-400" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4 text-slate-400" />
+                        )}
+                      </div>
+                    </button>
+
+                    {isExpanded && (
+                      <div className="px-4 pb-4 pt-1 grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50/60 dark:bg-slate-800/30">
+                        {localizedActions.map((act) => {
+                          const allowed = Boolean(perms?.[act.key]);
+                          return (
+                            <button
+                              key={act.key}
+                              type="button"
+                              disabled={isAdminLocked}
+                              onClick={() => toggleMatrixCell(mod, act.key)}
+                              className={`min-h-[46px] px-3.5 py-2 rounded-xl border flex items-center justify-between gap-3 text-left transition-colors disabled:opacity-60 ${
+                                allowed
+                                  ? 'bg-white dark:bg-slate-900 border-blue-200 dark:border-blue-900/70'
+                                  : 'bg-slate-100/70 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800'
+                              }`}
+                            >
+                              <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                                {act.label}
+                              </span>
+                              <span
+                                className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                                  allowed ? 'bg-[#2563EB] justify-end' : 'bg-slate-300 dark:bg-slate-700 justify-start'
+                                }`}
+                              >
+                                <span className="w-5 h-5 rounded-full bg-white shadow" />
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Permission Matrix Table (>= lg) */}
+            <div className="hidden lg:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase text-slate-500">
@@ -1116,14 +1392,14 @@ export const SettingsAdminModule: React.FC = () => {
             {/* Sensitive Data Rules Strip */}
             <div className="p-4 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800">
               <div className="text-xs font-bold text-slate-800 dark:text-slate-200 mb-3">
-                Sensitive Data Rules (સુરક્ષા નિયમો)
+                {lang === 'gu' ? 'સંવેદનશીલ ડેટા સુરક્ષા નિયમો' : 'Sensitive Data Rules'}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {[
-                  { key: 'hidePurchasePrices' as const, label: 'Hide Purchase Cost Prices' },
-                  { key: 'hideProfitMetrics' as const, label: 'Hide Net Profit & Margin KPIs' },
-                  { key: 'lockCreditLimitEdit' as const, label: 'Lock Customer Credit Limit Edit' },
-                  { key: 'lockRateOverride' as const, label: 'Lock Selling Rate Override' },
+                  { key: 'hidePurchasePrices' as const, label: lang === 'gu' ? 'ખરીદી પડતર ભાવ છુપાવો' : 'Hide Purchase Cost Prices' },
+                  { key: 'hideProfitMetrics' as const, label: lang === 'gu' ? 'નફો અને માર્જિન છુપાવો' : 'Hide Net Profit & Margin' },
+                  { key: 'lockCreditLimitEdit' as const, label: lang === 'gu' ? 'ઉધાર મર્યાદા ફેરફાર લૉક કરો' : 'Lock Credit Limit Edit' },
+                  { key: 'lockRateOverride' as const, label: lang === 'gu' ? 'વેચાણ દર ફેરફાર લૉક કરો' : 'Lock Selling Rate Override' },
                 ].map((rule) => {
                   const active = Boolean(roleDraft.sensitiveRules[rule.key]);
                   return (
@@ -1132,14 +1408,14 @@ export const SettingsAdminModule: React.FC = () => {
                       type="button"
                       disabled={roleDraft.id === 'admin' || roleDraft.roleKey === 'admin'}
                       onClick={() => toggleSensitiveRule(rule.key)}
-                      className={`p-3 rounded border text-left text-xs font-medium flex items-center justify-between gap-2 disabled:opacity-60 ${
+                      className={`min-h-[48px] p-3 rounded-xl sm:rounded border text-left text-xs font-medium flex items-center justify-between gap-2 disabled:opacity-60 ${
                         active
                           ? 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900 text-red-800 dark:text-red-300'
                           : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                       }`}
                     >
                       <span>{rule.label}</span>
-                      <span className="text-[10px] font-bold uppercase">{active ? 'LOCKED' : 'OPEN'}</span>
+                      <span className="text-[10px] font-bold uppercase shrink-0">{active ? 'LOCKED' : 'OPEN'}</span>
                     </button>
                   );
                 })}
@@ -1147,36 +1423,38 @@ export const SettingsAdminModule: React.FC = () => {
             </div>
           </div>
 
-          {/* Sticky Unsaved Changes Bar (Faithful to Stitch screen_13a7fb1d.png) */}
+          {/* Sticky Unsaved Changes Bar (Above mobile bottom nav + safe-area) */}
           {roleDirty && (
-            <div className="fixed bottom-16 lg:bottom-4 left-4 right-4 lg:left-[280px] z-40 bg-[#0F172A] text-white rounded-lg shadow-2xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-slate-700">
+            <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-4 left-3 right-3 lg:left-[280px] z-40 bg-[#0F172A] text-white rounded-xl sm:rounded-lg shadow-2xl px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-slate-700">
               <div>
-                <div className="text-sm font-bold flex items-center gap-2">
-                  <span>{lang === 'gu' ? 'ફેરફારો બાકી છે (Unsaved Changes)' : 'Unsaved Configuration Changes'}</span>
+                <div className="text-sm font-bold flex flex-wrap items-center gap-2">
+                  <span>{t('unsavedChanges')}</span>
                   <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-[#2563EB]">{roleDraft.name}</span>
                 </div>
                 <div className="text-[11px] text-slate-300">
-                  Saving updates both UI access gates and Firestore Security Rules immediately.
+                  {lang === 'gu' ? 'સેવ કરતાં જ પરવાનગીઓ લાગુ થશે.' : 'Saving updates UI gates and Firestore Rules immediately.'}
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
                 <button
+                  type="button"
                   onClick={() => {
                     if (selectedRole) setRoleDraft(JSON.parse(JSON.stringify(selectedRole)) as RoleDoc);
                     setRoleDirty(false);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-slate-800 hover:bg-slate-700 text-xs font-semibold"
+                  className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg sm:rounded bg-slate-800 hover:bg-slate-700 text-xs font-semibold"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Reset
+                  {t('discardChanges')}
                 </button>
                 <button
+                  type="button"
                   disabled={saving}
                   onClick={handleSaveRole}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-[#2563EB] hover:bg-blue-600 text-xs font-bold"
+                  className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg sm:rounded bg-[#2563EB] hover:bg-blue-600 text-xs font-bold"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  {saving ? 'Saving...' : 'Save Permission Configuration'}
+                  {saving ? t('saving') : t('saveChanges')}
                 </button>
               </div>
             </div>
@@ -1186,26 +1464,80 @@ export const SettingsAdminModule: React.FC = () => {
 
       {/* TAB 4: FIELD VISIBILITY & MANDATES */}
       {tab === 'fields' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg overflow-hidden">
+          <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div>
               <h2 className="text-sm font-bold text-slate-900 dark:text-white font-display">
-                {lang === 'gu' ? 'ક્ષેત્ર રૂપરેખાંકન (Field Visibility & Mandates)' : 'Field Visibility & Mandates'}
+                {lang === 'gu' ? 'ક્ષેત્ર રૂપરેખાંકન' : 'Field Visibility & Mandates'}
               </h2>
               <p className="text-[11px] text-slate-500">
                 Control whether optional fields are shown, mandatory, editable, or pre-filled on entry forms
               </p>
             </div>
             <button
+              type="button"
               disabled={saving}
               onClick={handleSaveFields}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg sm:rounded bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold"
             >
               <Save className="w-3.5 h-3.5" />
-              {saving ? 'Saving...' : 'Save Field Rules'}
+              {saving ? t('saving') : t('saveConfig')}
             </button>
           </div>
-          <div className="overflow-x-auto">
+
+          {/* Mobile Field Rule Cards */}
+          <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+            {Object.entries(FIELD_LABELS).map(([key, meta]) => {
+              const rule = fieldsDraft[key] || { visible: true, required: false, editable: true, defaultValue: '' };
+              const patch = (next: Partial<typeof rule>) =>
+                setFieldsDraft((prev) => ({ ...prev, [key]: { ...rule, ...next } }));
+              return (
+                <div key={key} className="p-4 space-y-2.5 text-xs">
+                  <div>
+                    <div className="text-[11px] font-semibold text-slate-500">{meta.group}</div>
+                    <div className="text-sm font-bold text-slate-900 dark:text-white">{meta.label}</div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <label className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-1.5">
+                      <span>Visible</span>
+                      <input
+                        type="checkbox"
+                        checked={rule.visible}
+                        onChange={(e) => patch({ visible: e.target.checked })}
+                        className="w-4 h-4 accent-[#2563EB]"
+                      />
+                    </label>
+                    <label className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-1.5">
+                      <span>Mandatory</span>
+                      <input
+                        type="checkbox"
+                        checked={rule.required}
+                        onChange={(e) => patch({ required: e.target.checked })}
+                        className="w-4 h-4 accent-[#2563EB]"
+                      />
+                    </label>
+                    <label className="min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-1.5">
+                      <span>Editable</span>
+                      <input
+                        type="checkbox"
+                        checked={rule.editable}
+                        onChange={(e) => patch({ editable: e.target.checked })}
+                        className="w-4 h-4 accent-[#2563EB]"
+                      />
+                    </label>
+                  </div>
+                  <input
+                    value={rule.defaultValue}
+                    onChange={(e) => patch({ defaultValue: e.target.value })}
+                    placeholder="Default value (optional)"
+                    className="w-full h-10 px-3 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  />
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/70 text-[11px] uppercase text-slate-500">
                 <tr>
@@ -1396,21 +1728,21 @@ export const SettingsAdminModule: React.FC = () => {
 
       {/* TAB 6: IMMUTABLE AUDIT LOGS */}
       {tab === 'audit' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-          <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg overflow-hidden">
+          <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold text-slate-900 dark:text-white font-display">
-                Immutable Security & Transaction Audit Trail ({filteredAuditLogs.length})
+                {lang === 'gu' ? `ઓડિટ લોગ્સ (${filteredAuditLogs.length})` : `Security & Transaction Audit Trail (${filteredAuditLogs.length})`}
               </h2>
               <p className="text-[11px] text-slate-500">
                 Firestore rules enforce append-only audit logs — records cannot be altered or deleted.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="grid grid-cols-1 sm:flex items-center gap-2">
               <select
                 value={auditModule}
                 onChange={(e) => setAuditModule(e.target.value)}
-                className="h-8 px-2.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                className="h-10 sm:h-8 px-2.5 text-xs rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
               >
                 <option value="all">All Modules</option>
                 <option value="sales">Sales</option>
@@ -1426,12 +1758,38 @@ export const SettingsAdminModule: React.FC = () => {
                 value={auditSearch}
                 onChange={(e) => setAuditSearch(e.target.value)}
                 placeholder="Search logs..."
-                className="h-8 px-3 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 w-44"
+                className="h-10 sm:h-8 px-3 text-xs rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 w-full sm:w-44"
               />
             </div>
           </div>
 
-          <div className="overflow-x-auto max-h-[540px]">
+          {/* Mobile Audit Cards */}
+          <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800 max-h-[540px] overflow-y-auto">
+            {filteredAuditLogs.length === 0 ? (
+              <div className="px-4 py-8 text-center text-xs text-slate-500">
+                No audit logs match the current filter.
+              </div>
+            ) : (
+              filteredAuditLogs.slice(0, 150).map((log) => {
+                const sec = (log.createdAt as { seconds?: number } | undefined)?.seconds;
+                const ts = sec ? new Date(sec * 1000).toLocaleString('en-IN') : 'Just now';
+                return (
+                  <div key={log.id} className="p-3.5 space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="uppercase text-[11px] font-bold text-[#2563EB]">{log.module}</span>
+                      <span className="font-mono text-[11px] text-slate-500">{ts}</span>
+                    </div>
+                    <div className="font-semibold text-slate-900 dark:text-white">{log.summary}</div>
+                    <div className="text-[11px] text-slate-500">
+                      {log.userName} ({log.action})
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto max-h-[540px]">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/70 text-[11px] uppercase text-slate-500 sticky top-0">
                 <tr>
@@ -1475,14 +1833,14 @@ export const SettingsAdminModule: React.FC = () => {
 
       {/* Create New Custom Role Modal */}
       {showNewRoleModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
           <form
             onSubmit={handleCreateRole}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 shadow-xl space-y-4"
+            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-lg p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 shadow-xl space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white font-display">Create Custom Role</h3>
-              <button type="button" onClick={() => setShowNewRoleModal(false)} className="text-slate-400">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white font-display">{t('createRoleBtn')}</h3>
+              <button type="button" onClick={() => setShowNewRoleModal(false)} className="h-9 w-9 flex items-center justify-center rounded-lg text-slate-400">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1493,7 +1851,7 @@ export const SettingsAdminModule: React.FC = () => {
                 value={newRoleName}
                 onChange={(e) => setNewRoleName(e.target.value)}
                 placeholder="e.g. Dispatch Manager"
-                className="w-full h-9 px-3 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                className="w-full h-11 sm:h-9 px-3 text-sm sm:text-xs rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
               />
             </div>
             <div>
@@ -1502,7 +1860,7 @@ export const SettingsAdminModule: React.FC = () => {
                 value={newRoleNameGu}
                 onChange={(e) => setNewRoleNameGu(e.target.value)}
                 placeholder="e.g. ડિસ્પેચ મેનેજર"
-                className="w-full h-9 px-3 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                className="w-full h-11 sm:h-9 px-3 text-sm sm:text-xs rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
               />
             </div>
             <div>
@@ -1511,23 +1869,23 @@ export const SettingsAdminModule: React.FC = () => {
                 value={newRoleDesc}
                 onChange={(e) => setNewRoleDesc(e.target.value)}
                 placeholder="Scope of permissions for this role"
-                className="w-full h-9 px-3 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                className="w-full h-11 sm:h-9 px-3 text-sm sm:text-xs rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setShowNewRoleModal(false)}
-                className="px-3 py-2 text-xs font-semibold rounded border border-slate-300 dark:border-slate-700"
+                className="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-semibold rounded-lg sm:rounded border border-slate-300 dark:border-slate-700"
               >
                 {t('cancel')}
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-4 py-2 text-xs font-semibold rounded bg-[#2563EB] text-white"
+                className="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold rounded-lg sm:rounded bg-[#2563EB] text-white"
               >
-                Create Role
+                {t('createRoleBtn')}
               </button>
             </div>
           </form>

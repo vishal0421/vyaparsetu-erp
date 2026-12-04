@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Eye,
   FileText,
@@ -60,6 +60,14 @@ export const SalesEntryTab: React.FC = () => {
   const [quickModal, setQuickModal] = useState<QuickModalKind>(null);
   const [previewSale, setPreviewSale] = useState<Sale | null>(null);
   const [editingSale, setEditingSale] = useState<Sale | null>(null);
+  const [formErrors, setFormErrors] = useState<{
+    customerId?: string;
+    saleDate?: string;
+    lines?: Record<number, string>;
+  }>({});
+  const customerSelectRef = useRef<HTMLSelectElement | null>(null);
+  const saleDateRef = useRef<HTMLInputElement | null>(null);
+  const lineSelectRefs = useRef<Record<number, HTMLSelectElement | null>>({});
 
   // History state
   const [histSearch, setHistSearch] = useState('');
@@ -113,6 +121,12 @@ export const SalesEntryTab: React.FC = () => {
   }, [lines, discount, paymentStatus, amountReceived]);
 
   const updateLine = (idx: number, patch: Partial<SaleLineDraft>) => {
+    setFormErrors((prev) => {
+      if (!prev.lines || !prev.lines[idx]) return prev;
+      const nextLines = { ...prev.lines };
+      delete nextLines[idx];
+      return { ...prev, lines: nextLines };
+    });
     setLines((prev) =>
       prev.map((row, i) => {
         if (i !== idx) return row;
@@ -130,22 +144,70 @@ export const SalesEntryTab: React.FC = () => {
     );
   };
 
+  const handleRemoveLine = (idx: number) => {
+    if (lines.length <= 1) return;
+    const target = lines[idx];
+    const hasData = Boolean(
+      target.productId || Number(target.rate || 0) > 0 || Number(target.quantity || 1) !== 1
+    );
+    if (hasData && !window.confirm(t('removeItemConfirm'))) {
+      return;
+    }
+    setLines((prev) => prev.filter((_, i) => i !== idx));
+    setFormErrors({});
+  };
+
   const handleSaveSale = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (!can('sales', 'add')) {
       notify('error', t('accessDeniedBody'));
       return;
     }
-    const validLines = lines.filter((l) => l.productId && Number(l.quantity) > 0);
+
+    const nextErrors: { customerId?: string; saleDate?: string; lines?: Record<number, string> } = {};
+    let firstInvalidEl: HTMLElement | null = null;
+
     if (!customerId) {
-      notify('error', 'Please select a customer.');
-      return;
+      nextErrors.customerId = t('errSelectCustomer');
+      firstInvalidEl = customerSelectRef.current;
     }
-    if (validLines.length === 0) {
-      notify('error', 'Please add at least one product line item.');
+    if (!saleDate) {
+      nextErrors.saleDate = t('errSelectDate');
+      if (!firstInvalidEl) firstInvalidEl = saleDateRef.current;
+    }
+
+    const lineErrs: Record<number, string> = {};
+    lines.forEach((l, i) => {
+      if (!l.productId) {
+        lineErrs[i] = t('errAddValidItem');
+        if (!firstInvalidEl) firstInvalidEl = lineSelectRefs.current[i] || null;
+      } else if (!(Number(l.quantity) > 0)) {
+        lineErrs[i] = t('errInvalidQty');
+        if (!firstInvalidEl) firstInvalidEl = lineSelectRefs.current[i] || null;
+      } else if (Number(l.rate || 0) < 0) {
+        lineErrs[i] = t('errInvalidRate');
+        if (!firstInvalidEl) firstInvalidEl = lineSelectRefs.current[i] || null;
+      }
+    });
+    if (Object.keys(lineErrs).length > 0) {
+      nextErrors.lines = lineErrs;
+    }
+
+    const validLines = lines.filter((l) => l.productId && Number(l.quantity) > 0 && Number(l.rate || 0) >= 0);
+    if (nextErrors.customerId || nextErrors.saleDate || validLines.length === 0 || Object.keys(lineErrs).length > 0) {
+      setFormErrors(nextErrors);
+      const firstMsg =
+        nextErrors.customerId || nextErrors.saleDate || Object.values(lineErrs)[0] || t('errAddValidItem');
+      notify('error', firstMsg);
+      if (firstInvalidEl) {
+        firstInvalidEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        firstInvalidEl.focus();
+      }
       return;
     }
 
+    setFormErrors({});
     setSaving(true);
     try {
       const dueDate = addDaysISO(saleDate, Number(paymentTermsDays || 0));
@@ -204,48 +266,74 @@ export const SalesEntryTab: React.FC = () => {
   const pagedSales = filteredSales.slice((page - 1) * pageSize, page * pageSize);
 
   const inputCls =
-    'w-full h-9 px-3 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:border-[#2563EB]';
+    'w-full h-11 sm:h-9 px-3 text-sm sm:text-xs rounded-lg sm:rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-600/15';
 
   return (
-    <div className="space-y-4">
-      <div className="inline-flex rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1">
+    <div className="space-y-4 min-w-0">
+      <div className="grid grid-cols-2 sm:inline-flex rounded-xl sm:rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 gap-1">
         <button
           type="button"
           onClick={() => setViewMode('new')}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded ${
+          className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 sm:px-3.5 py-2 sm:py-1.5 text-xs font-semibold rounded-lg sm:rounded ${
             viewMode === 'new' ? 'bg-[#0F172A] text-white' : 'text-slate-600 dark:text-slate-300'
           }`}
         >
-          <FileText className="w-3.5 h-3.5" />
-          {t('newSaleTitle')}
+          <FileText className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">{t('newSaleTitle')}</span>
         </button>
         <button
           type="button"
           onClick={() => setViewMode('history')}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded ${
+          className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 sm:px-3.5 py-2 sm:py-1.5 text-xs font-semibold rounded-lg sm:rounded ${
             viewMode === 'history' ? 'bg-[#0F172A] text-white' : 'text-slate-600 dark:text-slate-300'
           }`}
         >
-          <History className="w-3.5 h-3.5" />
-          {t('salesHistory')} ({sales.length})
+          <History className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">{t('salesHistory')} ({sales.length})</span>
         </button>
       </div>
 
       {viewMode === 'new' ? (
-        <form onSubmit={handleSaveSale} className="space-y-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5">
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-              <div className="xl:col-span-2">
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('customer')} *</label>
-                  <button type="button" onClick={() => setQuickModal('customer')} className="text-[11px] font-semibold text-[#2563EB] hover:underline">
-                    + {t('addCustomer')}
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <input value={custSearch} onChange={(e) => setCustSearch(e.target.value)} placeholder="Filter customer..." className={inputCls} />
-                  <select required value={customerId} onChange={(e) => setCustomerId(e.target.value)} className={`${inputCls} sm:col-span-2`}>
-                    <option value="">-- Select Customer --</option>
+        <form onSubmit={handleSaveSale} noValidate className="space-y-4">
+          {/* Header Sections: 1) Customer Information, 2) Invoice Details */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+            {/* Section 1: Customer Information */}
+            <div className="xl:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-4 sm:p-5 space-y-3 min-w-0">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+                <span className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+                  1. {t('section_customer_info')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setQuickModal('customer')}
+                  className="min-h-[36px] px-2.5 text-xs font-semibold text-[#2563EB] hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg"
+                >
+                  + {t('addCustomer')}
+                </button>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  {t('customer')} *
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <input
+                    value={custSearch}
+                    onChange={(e) => setCustSearch(e.target.value)}
+                    placeholder={t('filterCustomerPlaceholder')}
+                    className={inputCls}
+                  />
+                  <select
+                    ref={customerSelectRef}
+                    value={customerId}
+                    onChange={(e) => {
+                      setCustomerId(e.target.value);
+                      setFormErrors((prev) => ({ ...prev, customerId: undefined }));
+                    }}
+                    className={`${inputCls} sm:col-span-2 ${
+                      formErrors.customerId ? 'border-red-500 ring-2 ring-red-500/15' : ''
+                    }`}
+                  >
+                    <option value="">{t('selectCustomerOption')}</option>
                     {activeCustomers.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name} ({c.phone})
@@ -253,62 +341,93 @@ export const SalesEntryTab: React.FC = () => {
                     ))}
                   </select>
                 </div>
+                {formErrors.customerId && (
+                  <p className="mt-1.5 text-xs font-semibold text-red-600">{formErrors.customerId}</p>
+                )}
                 {selectedCustomer && (
-                  <div className="mt-1.5 text-[11px] text-slate-500 flex flex-wrap gap-3">
+                  <div className="mt-2.5 p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 flex flex-wrap gap-x-4 gap-y-1">
                     {selectedCustomer.gstin && <span className="font-mono">GSTIN: {selectedCustomer.gstin}</span>}
-                    {selectedCustomer.email && <span>{selectedCustomer.email}</span>}
+                    {selectedCustomer.email && <span className="truncate">{selectedCustomer.email}</span>}
                     <span className="font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
-                      Current Receivable: {formatINR(selectedCustomer.currentOutstanding)}
+                      {t('remainingBalance')}: {formatINR(selectedCustomer.currentOutstanding)}
                     </span>
                   </div>
                 )}
               </div>
+            </div>
 
-              <div>
-                <label className="block text-xs font-semibold mb-1">{t('date')} *</label>
-                <input type="date" required value={saleDate} onChange={(e) => setSaleDate(e.target.value)} className={inputCls} />
+            {/* Section 2: Invoice Details */}
+            <div className="xl:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-4 sm:p-5 space-y-3 min-w-0">
+              <div className="pb-2 border-b border-slate-100 dark:border-slate-800">
+                <span className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+                  2. {t('section_bill_info')}
+                </span>
               </div>
-
-              {termsRule.visible && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Payment Terms (Days)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    disabled={!termsRule.editable}
-                    value={paymentTermsDays}
-                    onChange={(e) => setPaymentTermsDays(e.target.value)}
-                    className={inputCls}
-                  />
-                </div>
-              )}
-
-              {vehicleRule.visible && (
-                <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    {t('truckNo')} {vehicleRule.required ? '*' : ''}
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    {t('date')} *
                   </label>
                   <input
-                    required={vehicleRule.required}
-                    value={vehicleNo}
-                    onChange={(e) => setVehicleNo(e.target.value)}
-                    placeholder="GJ-01-HT-4410"
-                    className={inputCls}
+                    ref={saleDateRef}
+                    type="date"
+                    value={saleDate}
+                    onChange={(e) => {
+                      setSaleDate(e.target.value);
+                      setFormErrors((prev) => ({ ...prev, saleDate: undefined }));
+                    }}
+                    className={`${inputCls} ${formErrors.saleDate ? 'border-red-500 ring-2 ring-red-500/15' : ''}`}
                   />
+                  {formErrors.saleDate && (
+                    <p className="mt-1 text-xs font-semibold text-red-600">{formErrors.saleDate}</p>
+                  )}
                 </div>
-              )}
+
+                {termsRule.visible && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                      {t('paymentTermsDays')}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      disabled={!termsRule.editable}
+                      value={paymentTermsDays}
+                      onChange={(e) => setPaymentTermsDays(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                )}
+
+                {vehicleRule.visible && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                      {t('truckNo')} {vehicleRule.required ? '*' : ''}
+                    </label>
+                    <input
+                      required={vehicleRule.required}
+                      value={vehicleNo}
+                      onChange={(e) => setVehicleNo(e.target.value)}
+                      placeholder="GJ-01-HT-4410"
+                      className={inputCls}
+                    />
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Product Lines */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-              <div className="text-sm font-bold font-display">Invoice Items ({lines.length})</div>
-              <div className="flex items-center gap-2">
+          {/* Section 3: Product Lines — Mobile Responsive Cards + Desktop Table */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg overflow-hidden">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-bold font-display text-slate-900 dark:text-white">
+                3. {t('section_items')} ({lines.length})
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setQuickModal('product')}
-                  className="px-3 py-1.5 text-xs font-semibold rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-lg sm:rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   + {t('addProduct')}
                 </button>
@@ -320,7 +439,7 @@ export const SalesEntryTab: React.FC = () => {
                       { productId: '', quantity: '1', unit: 'Pieces', rate: '0', gstRate: String(invoiceSettings.defaultGstRate || 18) },
                     ])
                   }
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded bg-[#2563EB] hover:bg-blue-700 text-white"
+                  className="min-h-[40px] sm:min-h-0 inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg sm:rounded bg-[#2563EB] hover:bg-blue-700 text-white"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   {t('addRow')}
@@ -328,7 +447,148 @@ export const SalesEntryTab: React.FC = () => {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile Card List (No horizontal scroll) */}
+            <div className="md:hidden p-3 space-y-3">
+              {lines.map((line, idx) => {
+                const prod = products.find((p) => p.id === line.productId);
+                const compatibleUnits = prod ? getCompatibleUnits(prod.baseUnit, mastersConfig.units) : mastersConfig.units;
+                const base = Number(line.quantity || 0) * Number(line.rate || 0);
+                const lineTotal = base + (base * Number(line.gstRate || 0)) / 100;
+                const lineError = formErrors.lines?.[idx];
+                return (
+                  <div
+                    key={idx}
+                    className={`p-3.5 rounded-xl border space-y-3 ${
+                      lineError
+                        ? 'border-red-400 bg-red-50/40 dark:bg-red-950/20'
+                        : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                        #{idx + 1}
+                      </span>
+                      <div className="flex items-center gap-2 min-w-0">
+                        {prod && (
+                          <span
+                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums ${
+                              prod.currentStock <= prod.minStock
+                                ? 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300'
+                                : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            }`}
+                          >
+                            {t('availableStock')}: {formatNumber(prod.currentStock)} {prod.baseUnit}
+                          </span>
+                        )}
+                        {lines.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveLine(idx)}
+                            aria-label={t('delete')}
+                            className="h-9 w-9 flex items-center justify-center rounded-lg border border-red-200 dark:border-red-900/50 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                        {t('product')} *
+                      </label>
+                      <select
+                        ref={(el) => {
+                          lineSelectRefs.current[idx] = el;
+                        }}
+                        value={line.productId}
+                        onChange={(e) => updateLine(idx, { productId: e.target.value })}
+                        className={inputCls}
+                      >
+                        <option value="">{t('selectProductOption')}</option>
+                        {activeProducts.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} ({p.sku})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                          {t('quantity')} *
+                        </label>
+                        <input
+                          type="number"
+                          step="0.001"
+                          min="0.001"
+                          value={line.quantity}
+                          onChange={(e) => updateLine(idx, { quantity: e.target.value })}
+                          className={`${inputCls} text-right tabular-nums`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                          {t('unit')}
+                        </label>
+                        <select
+                          value={line.unit}
+                          onChange={(e) => updateLine(idx, { unit: e.target.value })}
+                          className={inputCls}
+                        >
+                          {compatibleUnits.map((u) => (
+                            <option key={u} value={u}>
+                              {u}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                          {t('rate')} (₹) *
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          disabled={lockRate}
+                          value={line.rate}
+                          onChange={(e) => updateLine(idx, { rate: e.target.value })}
+                          className={`${inputCls} text-right tabular-nums disabled:opacity-60`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                          GST %
+                        </label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          max="100"
+                          value={line.gstRate}
+                          onChange={(e) => updateLine(idx, { gstRate: e.target.value })}
+                          className={`${inputCls} text-right tabular-nums`}
+                        />
+                      </div>
+                    </div>
+
+                    {lineError && <p className="text-xs font-semibold text-red-600">{lineError}</p>}
+
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-700 text-xs">
+                      <span className="font-semibold text-slate-600 dark:text-slate-300">{t('lineTotal')}</span>
+                      <span className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                        {formatINR(lineTotal)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase">
                   <tr>
@@ -348,17 +608,19 @@ export const SalesEntryTab: React.FC = () => {
                     const compatibleUnits = prod ? getCompatibleUnits(prod.baseUnit, mastersConfig.units) : mastersConfig.units;
                     const base = Number(line.quantity || 0) * Number(line.rate || 0);
                     const lineTotal = base + (base * Number(line.gstRate || 0)) / 100;
+                    const lineError = formErrors.lines?.[idx];
                     return (
-                      <tr key={idx}>
+                      <tr key={idx} className={lineError ? 'bg-red-50/40 dark:bg-red-950/20' : ''}>
                         <td className="px-3 py-2">
-                          <select required value={line.productId} onChange={(e) => updateLine(idx, { productId: e.target.value })} className={inputCls}>
-                            <option value="">-- Select Product --</option>
+                          <select value={line.productId} onChange={(e) => updateLine(idx, { productId: e.target.value })} className={inputCls}>
+                            <option value="">{t('selectProductOption')}</option>
                             {activeProducts.map((p) => (
                               <option key={p.id} value={p.id}>
                                 {p.name} ({p.sku})
                               </option>
                             ))}
                           </select>
+                          {lineError && <div className="text-[11px] font-semibold text-red-600 mt-1">{lineError}</div>}
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums">
                           {prod ? (
@@ -374,7 +636,6 @@ export const SalesEntryTab: React.FC = () => {
                             type="number"
                             step="0.001"
                             min="0.001"
-                            required
                             value={line.quantity}
                             onChange={(e) => updateLine(idx, { quantity: e.target.value })}
                             className={`${inputCls} text-right tabular-nums`}
@@ -392,7 +653,6 @@ export const SalesEntryTab: React.FC = () => {
                             type="number"
                             step="0.01"
                             min="0"
-                            required
                             disabled={lockRate}
                             value={line.rate}
                             onChange={(e) => updateLine(idx, { rate: e.target.value })}
@@ -413,8 +673,8 @@ export const SalesEntryTab: React.FC = () => {
                         <td className="px-3 py-2 text-right font-bold tabular-nums">{formatINR(lineTotal)}</td>
                         <td className="px-3 py-2 text-center">
                           {lines.length > 1 && (
-                            <button type="button" onClick={() => setLines((p) => p.filter((_, i) => i !== idx))} className="p-1 text-slate-400 hover:text-red-600">
-                              <Trash2 className="w-3.5 h-3.5" />
+                            <button type="button" onClick={() => handleRemoveLine(idx)} className="p-1.5 text-slate-400 hover:text-red-600">
+                              <Trash2 className="w-4 h-4" />
                             </button>
                           )}
                         </td>
@@ -460,8 +720,11 @@ export const SalesEntryTab: React.FC = () => {
               )}
             </div>
 
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
-              <div className="space-y-1.5 text-xs">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-4 sm:p-5 space-y-4">
+              <div className="pb-2 border-b border-slate-100 dark:border-slate-800 text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+                4. {t('section_totals_payment')}
+              </div>
+              <div className="space-y-1.5 text-xs sm:text-sm">
                 <div className="flex justify-between">
                   <span className="text-slate-500">{t('subtotal')}</span>
                   <span className="tabular-nums font-semibold">{formatINR(totals.subtotal)}</span>
@@ -483,13 +746,13 @@ export const SalesEntryTab: React.FC = () => {
               </div>
 
               <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-3 gap-2">
                   {(['paid', 'partial', 'unpaid'] as const).map((st) => (
                     <button
                       key={st}
                       type="button"
                       onClick={() => setPaymentStatus(st)}
-                      className={`py-2 text-xs font-semibold rounded border ${
+                      className={`min-h-[44px] sm:min-h-0 py-2 text-xs font-semibold rounded-lg sm:rounded border ${
                         paymentStatus === st
                           ? 'bg-[#2563EB] text-white border-[#2563EB]'
                           : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
@@ -525,7 +788,7 @@ export const SalesEntryTab: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-xs p-2.5 rounded bg-slate-50 dark:bg-slate-800/70">
+                <div className="flex items-center justify-between text-xs p-3 rounded-lg bg-slate-50 dark:bg-slate-800/70">
                   <span className="font-semibold text-slate-600 dark:text-slate-300">{t('remainingBalance')}</span>
                   <span className="font-bold text-amber-700 dark:text-amber-400 text-sm tabular-nums">
                     {formatINR(totals.remaining)}
@@ -535,10 +798,10 @@ export const SalesEntryTab: React.FC = () => {
                 <button
                   type="submit"
                   disabled={saving || !can('sales', 'add')}
-                  className="w-full py-2.5 px-4 bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-bold rounded flex items-center justify-center gap-2 disabled:opacity-60"
+                  className="w-full min-h-[48px] py-3 px-4 bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-bold rounded-xl sm:rounded flex items-center justify-center gap-2 disabled:opacity-60"
                 >
                   <Save className="w-4 h-4" />
-                  {saving ? t('saving') : t('saveSale')}
+                  {saving ? t('saving') : t('saveBillBtn')}
                 </button>
               </div>
             </div>
@@ -546,22 +809,23 @@ export const SalesEntryTab: React.FC = () => {
         </form>
       ) : (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3">
-            <div className="relative flex-1 min-w-[200px] max-w-sm">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-3">
+            <div className="relative flex-1 min-w-0 sm:max-w-sm">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3 sm:top-2.5" />
               <input
                 value={histSearch}
                 onChange={(e) => { setHistSearch(e.target.value); setPage(1); }}
-                placeholder="Search invoice no or customer..."
-                className="w-full h-9 pl-8 pr-3 text-xs rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                placeholder={t('filterCustomerPlaceholder')}
+                className="w-full h-11 sm:h-9 pl-9 pr-3 text-sm sm:text-xs rounded-lg sm:rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
               />
             </div>
-            <div className="flex items-center gap-1 text-xs">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-xs">
               {(['all', 'paid', 'partial', 'unpaid', 'reversed'] as const).map((st) => (
                 <button
                   key={st}
+                  type="button"
                   onClick={() => { setHistStatus(st); setPage(1); }}
-                  className={`px-2.5 py-1.5 rounded font-medium ${
+                  className={`min-h-[38px] px-3 py-1.5 rounded-lg font-medium whitespace-nowrap shrink-0 ${
                     histStatus === st ? 'bg-[#0F172A] text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                   }`}
                 >
@@ -571,8 +835,78 @@ export const SalesEntryTab: React.FC = () => {
             </div>
           </div>
 
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-            <div className="overflow-x-auto">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg overflow-hidden">
+            {/* Mobile Sales History Cards */}
+            <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {pagedSales.length === 0 ? (
+                <div className="px-4 py-10 text-center text-xs text-slate-500">{t('noRecords')}</div>
+              ) : (
+                pagedSales.map((s) => (
+                  <div key={s.id} className={`p-3.5 space-y-2.5 ${s.status === 'reversed' ? 'opacity-60' : ''}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-mono font-bold text-[#2563EB]">{s.invoiceNumber}</div>
+                        <div className="text-sm font-bold text-slate-900 dark:text-white truncate">{s.customerName}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {s.saleDate} · {s.items.length} items
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-semibold uppercase text-[10px] shrink-0">
+                        {s.status === 'reversed' ? t('reversed') : t(s.paymentStatus)}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50">
+                      <div>
+                        <div className="text-[11px] text-slate-500">{t('totalAmount')}</div>
+                        <div className="font-bold tabular-nums">{formatINR(s.totalAmount)}</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-[11px] text-slate-500">{t('remainingBalance')}</div>
+                        <div className="font-bold tabular-nums text-amber-700 dark:text-amber-400">
+                          {formatINR(s.remainingBalance)}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewSale(s)}
+                        className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200"
+                      >
+                        <Eye className="w-3.5 h-3.5" /> PDF
+                      </button>
+                      {s.status === 'active' && can('sales', 'edit') && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingSale(s)}
+                          className="flex-1 min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700"
+                        >
+                          {t('edit')}
+                        </button>
+                      )}
+                      {s.status === 'active' && can('sales', 'delete') && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await reverseSaleTransaction(s.id, 'Authorized reversal from Sales History');
+                              notify('success', `Reversed ${s.invoiceNumber} & restored inventory.`);
+                            } catch (err) {
+                              notify('error', err instanceof Error ? err.message : 'Reversal failed.');
+                            }
+                          }}
+                          className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-red-200 dark:border-red-900/40 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" /> {t('reverse')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase">
                   <tr>
