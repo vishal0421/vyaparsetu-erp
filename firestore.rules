@@ -40,87 +40,237 @@ service cloud.firestore {
     }
 
     function isOptString(data, field, maxLen) {
-      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+      let val = data.get(field, '');
+      return val is string && val.size() <= maxLen;
     }
 
     function isReqString(data, field, maxLen) {
-      return (field in data) && data[field] is string && data[field].size() >= 1 && data[field].size() <= maxLen;
+      let val = data.get(field, null);
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
     }
 
     function isNonNegNumber(data, field) {
-      return (field in data) && (data[field] is int || data[field] is float) && data[field] >= 0;
+      let val = data.get(field, null);
+      return (val is int || val is float) && val >= 0;
     }
 
     function isNumber(data, field) {
-      return (field in data) && (data[field] is int || data[field] is float);
+      let val = data.get(field, null);
+      return val is int || val is float;
     }
 
     // Bootstrapped Platform Super Admin (verified email) or registered /admins/{uid}
-    function isBootstrapAdmin() {
-      return isVerified() && request.auth.token.email == 'kanzariyavishal403@gmail.com';
-    }
-
     function isSuperAdmin() {
-      return isBootstrapAdmin() || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+      return isVerified() && (
+        request.auth.token.email == 'kanzariyavishal403@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
     }
 
     function getUserDoc() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
-    function isActiveUser() {
-      return isSuperAdmin() || (
-        isVerified() &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        getUserDoc().active == true
-      );
+    function userBusinessIdFrom(u) {
+      let biz = u.get('businessId', '');
+      let org = u.get('orgId', '');
+      return (biz is string && biz != '')
+        ? biz
+        : ((org is string && org != 'pending' && org != 'platform') ? org : '');
+    }
+
+    function isAdminRoleDoc(u) {
+      return u.get('platformRole', '') == 'business_admin' || u.roleId == 'admin';
     }
 
     function userBusinessId() {
-      return ('businessId' in getUserDoc() && getUserDoc().businessId is string && getUserDoc().businessId != '')
-        ? getUserDoc().businessId
-        : (('orgId' in getUserDoc() && getUserDoc().orgId is string && getUserDoc().orgId != 'pending' && getUserDoc().orgId != 'platform')
-            ? getUserDoc().orgId
-            : '');
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? userBusinessIdFrom(getUserDoc())
+        : '';
+    }
+
+    function checkIsBusinessAdmin() {
+      let u = getUserDoc();
+      return u.active == true && isAdminRoleDoc(u);
     }
 
     function isBusinessAdmin() {
-      return isActiveUser()
+      return isVerified()
         && !isSuperAdmin()
-        && (('platformRole' in getUserDoc() && getUserDoc().platformRole == 'business_admin') || getUserDoc().roleId == 'admin');
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && checkIsBusinessAdmin();
+    }
+
+    function checkIsBusinessAdminFor(orgId) {
+      let u = getUserDoc();
+      return u.active == true && isAdminRoleDoc(u) && userBusinessIdFrom(u) == orgId;
     }
 
     function isBusinessAdminFor(orgId) {
-      return isBusinessAdmin() && isValidOrgId(orgId) && userBusinessId() == orgId;
+      return isValidOrgId(orgId)
+        && isVerified()
+        && !isSuperAdmin()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && checkIsBusinessAdminFor(orgId);
+    }
+
+    function checkUnassignedBusinessAdmin() {
+      let u = getUserDoc();
+      return u.active == true && isAdminRoleDoc(u) && userBusinessIdFrom(u) == '';
     }
 
     function isUnassignedBusinessAdmin() {
-      return isBusinessAdmin() && userBusinessId() == '';
+      return isVerified()
+        && !isSuperAdmin()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && checkUnassignedBusinessAdmin();
+    }
+
+    function checkCanAccessOrg(orgId) {
+      let u = getUserDoc();
+      return u.active == true && userBusinessIdFrom(u) == orgId;
     }
 
     function canAccessOrg(orgId) {
-      return isSuperAdmin() || (isActiveUser() && isValidOrgId(orgId) && userBusinessId() == orgId);
+      return isValidOrgId(orgId) && isVerified() && (
+        request.auth.token.email == 'kanzariyavishal403@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && checkCanAccessOrg(orgId))
+      );
+    }
+
+    function checkFlagOnDoc(roleDoc, m, a) {
+      return roleDoc.modules.get(m, {}).get(a, false) == true;
+    }
+
+    function checkFlags2OnDoc(roleDoc, m1, a1, m2, a2) {
+      let mods = roleDoc.modules;
+      return mods.get(m1, {}).get(a1, false) == true
+        || mods.get(m2, {}).get(a2, false) == true;
+    }
+
+    function checkFlags3OnDoc(roleDoc, p1, p2, p3) {
+      let mods = roleDoc.modules;
+      return mods.get(p1[0], {}).get(p1[1], false) == true
+        || mods.get(p2[0], {}).get(p2[1], false) == true
+        || mods.get(p3[0], {}).get(p3[1], false) == true;
+    }
+
+    function checkRoleFlag(roleId, orgId, m, a) {
+      let scopedPath = /databases/$(database)/documents/roles/$(orgId + '__' + roleId);
+      let legacyPath = /databases/$(database)/documents/roles/$(roleId);
+      return exists(scopedPath)
+        ? checkFlagOnDoc(get(scopedPath).data, m, a)
+        : (orgId == 'main' && exists(legacyPath) && checkFlagOnDoc(get(legacyPath).data, m, a));
+    }
+
+    function checkRoleFlags2(roleId, orgId, m1, a1, m2, a2) {
+      let scopedPath = /databases/$(database)/documents/roles/$(orgId + '__' + roleId);
+      let legacyPath = /databases/$(database)/documents/roles/$(roleId);
+      return exists(scopedPath)
+        ? checkFlags2OnDoc(get(scopedPath).data, m1, a1, m2, a2)
+        : (orgId == 'main' && exists(legacyPath) && checkFlags2OnDoc(get(legacyPath).data, m1, a1, m2, a2));
+    }
+
+    function checkRoleFlags3(roleId, orgId, p1, p2, p3) {
+      let scopedPath = /databases/$(database)/documents/roles/$(orgId + '__' + roleId);
+      let legacyPath = /databases/$(database)/documents/roles/$(roleId);
+      return exists(scopedPath)
+        ? checkFlags3OnDoc(get(scopedPath).data, p1, p2, p3)
+        : (orgId == 'main' && exists(legacyPath) && checkFlags3OnDoc(get(legacyPath).data, p1, p2, p3));
+    }
+
+    function checkUserFlag1(orgId, m, a) {
+      let u = getUserDoc();
+      return u.active == true
+        && userBusinessIdFrom(u) == orgId
+        && (isAdminRoleDoc(u) || checkRoleFlag(u.roleId, orgId, m, a));
+    }
+
+    function checkUserFlag2(orgId, m1, a1, m2, a2) {
+      let u = getUserDoc();
+      return u.active == true
+        && userBusinessIdFrom(u) == orgId
+        && (isAdminRoleDoc(u) || checkRoleFlags2(u.roleId, orgId, m1, a1, m2, a2));
+    }
+
+    function checkUserFlag3(orgId, p1, p2, p3) {
+      let u = getUserDoc();
+      return u.active == true
+        && userBusinessIdFrom(u) == orgId
+        && (isAdminRoleDoc(u) || checkRoleFlags3(u.roleId, orgId, p1, p2, p3));
     }
 
     function hasRoleAction(moduleKey, actionKey, orgId) {
-      return isSuperAdmin()
-        || isBusinessAdminFor(orgId)
-        || (
-          canAccessOrg(orgId) && (
-            (
-              exists(/databases/$(database)/documents/roles/$(orgId + '__' + getUserDoc().roleId)) &&
-              get(/databases/$(database)/documents/roles/$(orgId + '__' + getUserDoc().roleId)).data.modules[moduleKey][actionKey] == true
-            ) || (
-              orgId == 'main' &&
-              exists(/databases/$(database)/documents/roles/$(getUserDoc().roleId)) &&
-              get(/databases/$(database)/documents/roles/$(getUserDoc().roleId)).data.modules[moduleKey][actionKey] == true
+      return isValidOrgId(orgId) && isVerified() && (
+        request.auth.token.email == 'kanzariyavishal403@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && checkUserFlag1(orgId, moduleKey, actionKey))
+      );
+    }
+
+    function hasAnyRoleAction2(m1, a1, m2, a2, orgId) {
+      return isValidOrgId(orgId) && isVerified() && (
+        request.auth.token.email == 'kanzariyavishal403@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && checkUserFlag2(orgId, m1, a1, m2, a2))
+      );
+    }
+
+    function hasAnyRoleAction3(m1, a1, m2, a2, m3, a3, orgId) {
+      return isValidOrgId(orgId) && isVerified() && (
+        request.auth.token.email == 'kanzariyavishal403@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && checkUserFlag3(orgId, [m1, a1], [m2, a2], [m3, a3]))
+      );
+    }
+
+    function checkMasterUpdateRole(orgId, editFields, mTxn1, mTxn2, txnFields) {
+      let u = getUserDoc();
+      let keys = incoming().diff(existing()).affectedKeys();
+      return u.active == true
+        && userBusinessIdFrom(u) == orgId
+        && (
+          isAdminRoleDoc(u) ||
+          (keys.hasOnly(editFields) && checkRoleFlag(u.roleId, orgId, 'masters', 'edit')) ||
+          (keys.hasOnly(txnFields) && (mTxn2 != '' ? checkRoleFlags2(u.roleId, orgId, mTxn1, 'add', mTxn2, 'add') : checkRoleFlag(u.roleId, orgId, mTxn1, 'add')))
+        );
+    }
+
+    function canUpdateMaster(orgId, editFields, mTxn1, mTxn2, txnFields) {
+      return isValidOrgId(orgId) && isVerified() && (
+        request.auth.token.email == 'kanzariyavishal403@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && checkMasterUpdateRole(orgId, editFields, mTxn1, mTxn2, txnFields))
+      );
+    }
+
+    function checkTxnUpdateRole(orgId, mod, payMod, payFields, editFields) {
+      let u = getUserDoc();
+      let keys = incoming().diff(existing()).affectedKeys();
+      return u.active == true
+        && userBusinessIdFrom(u) == orgId
+        && (
+          isAdminRoleDoc(u) || (
+            existing().status == 'active' && (
+              (keys.hasOnly(payFields) && checkRoleFlag(u.roleId, orgId, payMod, 'add')) ||
+              (keys.hasOnly(editFields) && checkRoleFlag(u.roleId, orgId, mod, 'edit')) ||
+              (incoming().status == 'reversed' && keys.hasOnly(['status', 'remarks', 'updatedAt']) && checkRoleFlag(u.roleId, orgId, mod, 'delete'))
             )
           )
         );
     }
 
+    function canUpdateTransaction(orgId, mod, payMod, payFields, editFields) {
+      return isValidOrgId(orgId) && isVerified() && (
+        request.auth.token.email == 'kanzariyavishal403@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && checkTxnUpdateRole(orgId, mod, payMod, payFields, editFields))
+      );
+    }
+
     function isOrgDoc() {
-      return isValidOrgId(resource.data.orgId) && canAccessOrg(resource.data.orgId);
+      return canAccessOrg(resource.data.orgId);
     }
 
     function hasValidInviteForSelf() {
@@ -752,47 +902,51 @@ service cloud.firestore {
     // Masters: Vendors, Customers, Products, Workers (Business-Scoped)
     // =========================================================================
     match /vendors/{vendorId} {
-      allow get: if isValidId(vendorId) && (hasRoleAction('masters', 'view', existing().orgId) || hasRoleAction('purchases', 'view', existing().orgId) || hasRoleAction('vendor_payments', 'view', existing().orgId));
-      allow list: if isOrgDoc() && (hasRoleAction('masters', 'view', resource.data.orgId) || hasRoleAction('purchases', 'view', resource.data.orgId) || hasRoleAction('vendor_payments', 'view', resource.data.orgId));
+      allow get: if isValidId(vendorId) && hasAnyRoleAction3('masters', 'view', 'purchases', 'view', 'vendor_payments', 'view', existing().orgId);
+      allow list: if hasAnyRoleAction3('masters', 'view', 'purchases', 'view', 'vendor_payments', 'view', resource.data.orgId);
       allow create: if isValidId(vendorId)
         && isValidVendor(incoming())
         && incoming().createdBy == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && (hasRoleAction('masters', 'add', incoming().orgId) || hasRoleAction('purchases', 'add', incoming().orgId));
+        && hasAnyRoleAction2('masters', 'add', 'purchases', 'add', incoming().orgId);
       allow update: if isValidId(vendorId)
         && isValidVendor(incoming())
         && incoming().orgId == existing().orgId
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (
-          isSuperAdmin() || isBusinessAdminFor(existing().orgId) ||
-          (hasRoleAction('masters', 'edit', existing().orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'address', 'gstin', 'notes', 'active', 'updatedAt'])) ||
-          ((hasRoleAction('purchases', 'add', existing().orgId) || hasRoleAction('vendor_payments', 'add', existing().orgId)) && incoming().diff(existing()).affectedKeys().hasOnly(['currentOutstanding', 'updatedAt']))
+        && canUpdateMaster(
+          existing().orgId,
+          ['name', 'phone', 'email', 'address', 'gstin', 'notes', 'active', 'updatedAt'],
+          'purchases',
+          'vendor_payments',
+          ['currentOutstanding', 'updatedAt']
         );
       allow delete: if isValidId(vendorId) && hasRoleAction('masters', 'delete', existing().orgId);
     }
 
     match /customers/{customerId} {
-      allow get: if isValidId(customerId) && (hasRoleAction('masters', 'view', existing().orgId) || hasRoleAction('sales', 'view', existing().orgId) || hasRoleAction('customer_payments', 'view', existing().orgId));
-      allow list: if isOrgDoc() && (hasRoleAction('masters', 'view', resource.data.orgId) || hasRoleAction('sales', 'view', resource.data.orgId) || hasRoleAction('customer_payments', 'view', resource.data.orgId));
+      allow get: if isValidId(customerId) && hasAnyRoleAction3('masters', 'view', 'sales', 'view', 'customer_payments', 'view', existing().orgId);
+      allow list: if hasAnyRoleAction3('masters', 'view', 'sales', 'view', 'customer_payments', 'view', resource.data.orgId);
       allow create: if isValidId(customerId)
         && isValidCustomer(incoming())
         && incoming().createdBy == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && (hasRoleAction('masters', 'add', incoming().orgId) || hasRoleAction('sales', 'add', incoming().orgId));
+        && hasAnyRoleAction2('masters', 'add', 'sales', 'add', incoming().orgId);
       allow update: if isValidId(customerId)
         && isValidCustomer(incoming())
         && incoming().orgId == existing().orgId
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (
-          isSuperAdmin() || isBusinessAdminFor(existing().orgId) ||
-          (hasRoleAction('masters', 'edit', existing().orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'address', 'gstin', 'creditLimit', 'notes', 'active', 'updatedAt'])) ||
-          ((hasRoleAction('sales', 'add', existing().orgId) || hasRoleAction('customer_payments', 'add', existing().orgId)) && incoming().diff(existing()).affectedKeys().hasOnly(['currentOutstanding', 'updatedAt']))
+        && canUpdateMaster(
+          existing().orgId,
+          ['name', 'phone', 'email', 'address', 'gstin', 'creditLimit', 'notes', 'active', 'updatedAt'],
+          'sales',
+          'customer_payments',
+          ['currentOutstanding', 'updatedAt']
         );
       allow delete: if isValidId(customerId) && hasRoleAction('masters', 'delete', existing().orgId);
     }
@@ -805,40 +959,44 @@ service cloud.firestore {
         && incoming().createdBy == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && (hasRoleAction('masters', 'add', incoming().orgId) || hasRoleAction('purchases', 'add', incoming().orgId) || hasRoleAction('sales', 'add', incoming().orgId));
+        && hasAnyRoleAction3('masters', 'add', 'purchases', 'add', 'sales', 'add', incoming().orgId);
       allow update: if isValidId(productId)
         && isValidProduct(incoming())
         && incoming().orgId == existing().orgId
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (
-          isSuperAdmin() || isBusinessAdminFor(existing().orgId) ||
-          (hasRoleAction('masters', 'edit', existing().orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'sku', 'hsn', 'category', 'unit', 'baseUnit', 'purchasePrice', 'sellingPrice', 'gstRate', 'minStock', 'active', 'updatedAt'])) ||
-          ((hasRoleAction('purchases', 'add', existing().orgId) || hasRoleAction('sales', 'add', existing().orgId)) && incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'updatedAt']))
+        && canUpdateMaster(
+          existing().orgId,
+          ['name', 'sku', 'hsn', 'category', 'unit', 'baseUnit', 'purchasePrice', 'sellingPrice', 'gstRate', 'minStock', 'active', 'updatedAt'],
+          'purchases',
+          'sales',
+          ['currentStock', 'updatedAt']
         );
       allow delete: if isValidId(productId) && hasRoleAction('masters', 'delete', existing().orgId);
     }
 
     match /workers/{workerId} {
-      allow get: if isValidId(workerId) && (hasRoleAction('masters', 'view', existing().orgId) || hasRoleAction('workers', 'view', existing().orgId));
-      allow list: if isOrgDoc() && (hasRoleAction('masters', 'view', resource.data.orgId) || hasRoleAction('workers', 'view', resource.data.orgId));
+      allow get: if isValidId(workerId) && hasAnyRoleAction2('masters', 'view', 'workers', 'view', existing().orgId);
+      allow list: if hasAnyRoleAction2('masters', 'view', 'workers', 'view', resource.data.orgId);
       allow create: if isValidId(workerId)
         && isValidWorker(incoming())
         && incoming().createdBy == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && (hasRoleAction('masters', 'add', incoming().orgId) || hasRoleAction('workers', 'add', incoming().orgId));
+        && hasAnyRoleAction2('masters', 'add', 'workers', 'add', incoming().orgId);
       allow update: if isValidId(workerId)
         && isValidWorker(incoming())
         && incoming().orgId == existing().orgId
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (
-          isSuperAdmin() || isBusinessAdminFor(existing().orgId) ||
-          (hasRoleAction('masters', 'edit', existing().orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'address', 'joiningDate', 'wageType', 'defaultRate', 'skillLevel', 'notes', 'active', 'updatedAt'])) ||
-          (hasRoleAction('workers', 'add', existing().orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['pendingWages', 'totalAdvances', 'updatedAt']))
+        && canUpdateMaster(
+          existing().orgId,
+          ['name', 'phone', 'address', 'joiningDate', 'wageType', 'defaultRate', 'skillLevel', 'notes', 'active', 'updatedAt'],
+          'workers',
+          '',
+          ['pendingWages', 'totalAdvances', 'updatedAt']
         );
       allow delete: if isValidId(workerId) && hasRoleAction('masters', 'delete', existing().orgId);
     }
@@ -848,7 +1006,7 @@ service cloud.firestore {
     // =========================================================================
     match /purchases/{purchaseId} {
       allow get: if isValidId(purchaseId) && hasRoleAction('purchases', 'view', existing().orgId);
-      allow list: if isOrgDoc() && hasRoleAction('purchases', 'view', resource.data.orgId);
+      allow list: if hasRoleAction('purchases', 'view', resource.data.orgId);
       allow create: if isValidId(purchaseId)
         && isValidPurchase(incoming())
         && incoming().createdBy == request.auth.uid
@@ -864,22 +1022,19 @@ service cloud.firestore {
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (
-          isSuperAdmin() || isBusinessAdminFor(existing().orgId) ||
-          (
-            existing().status == 'active' && (
-              (hasRoleAction('vendor_payments', 'add', existing().orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['amountPaid', 'remainingBalance', 'paymentStatus', 'updatedAt'])) ||
-              (hasRoleAction('purchases', 'edit', existing().orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['billNumber', 'truckNo', 'lrNumber', 'transporter', 'remarks', 'attachmentUrl', 'attachmentName', 'updatedAt'])) ||
-              (hasRoleAction('purchases', 'delete', existing().orgId) && incoming().status == 'reversed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'remarks', 'updatedAt']))
-            )
-          )
+        && canUpdateTransaction(
+          existing().orgId,
+          'purchases',
+          'vendor_payments',
+          ['amountPaid', 'remainingBalance', 'paymentStatus', 'updatedAt'],
+          ['billNumber', 'truckNo', 'lrNumber', 'transporter', 'remarks', 'attachmentUrl', 'attachmentName', 'updatedAt']
         );
       allow delete: if isValidId(purchaseId) && (isSuperAdmin() || isBusinessAdminFor(existing().orgId));
     }
 
     match /sales/{saleId} {
       allow get: if isValidId(saleId) && hasRoleAction('sales', 'view', existing().orgId);
-      allow list: if isOrgDoc() && hasRoleAction('sales', 'view', resource.data.orgId);
+      allow list: if hasRoleAction('sales', 'view', resource.data.orgId);
       allow create: if isValidId(saleId)
         && isValidSale(incoming())
         && incoming().createdBy == request.auth.uid
@@ -895,15 +1050,12 @@ service cloud.firestore {
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (
-          isSuperAdmin() || isBusinessAdminFor(existing().orgId) ||
-          (
-            existing().status == 'active' && (
-              (hasRoleAction('customer_payments', 'add', existing().orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['amountReceived', 'remainingBalance', 'paymentStatus', 'emailStatus', 'updatedAt'])) ||
-              (hasRoleAction('sales', 'edit', existing().orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['vehicleNo', 'remarks', 'emailStatus', 'updatedAt'])) ||
-              (hasRoleAction('sales', 'delete', existing().orgId) && incoming().status == 'reversed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'remarks', 'updatedAt']))
-            )
-          )
+        && canUpdateTransaction(
+          existing().orgId,
+          'sales',
+          'customer_payments',
+          ['amountReceived', 'remainingBalance', 'paymentStatus', 'emailStatus', 'updatedAt'],
+          ['vehicleNo', 'remarks', 'emailStatus', 'updatedAt']
         );
       allow delete: if isValidId(saleId) && (isSuperAdmin() || isBusinessAdminFor(existing().orgId));
     }
@@ -912,9 +1064,9 @@ service cloud.firestore {
       allow get: if isValidId(paymentId) && (
         isSuperAdmin() ||
         (resource != null && hasRoleAction('customer_payments', 'view', existing().orgId)) ||
-        (resource == null && (hasRoleAction('customer_payments', 'view', userBusinessId()) || hasRoleAction('customer_payments', 'add', userBusinessId())))
+        (resource == null && hasAnyRoleAction2('customer_payments', 'view', 'customer_payments', 'add', userBusinessId()))
       );
-      allow list: if isOrgDoc() && hasRoleAction('customer_payments', 'view', resource.data.orgId);
+      allow list: if hasRoleAction('customer_payments', 'view', resource.data.orgId);
       allow create: if isValidId(paymentId)
         && isValidCustomerPayment(incoming())
         && incoming().createdBy == request.auth.uid
@@ -930,9 +1082,9 @@ service cloud.firestore {
       allow get: if isValidId(paymentId) && (
         isSuperAdmin() ||
         (resource != null && hasRoleAction('vendor_payments', 'view', existing().orgId)) ||
-        (resource == null && (hasRoleAction('vendor_payments', 'view', userBusinessId()) || hasRoleAction('vendor_payments', 'add', userBusinessId())))
+        (resource == null && hasAnyRoleAction2('vendor_payments', 'view', 'vendor_payments', 'add', userBusinessId()))
       );
-      allow list: if isOrgDoc() && hasRoleAction('vendor_payments', 'view', resource.data.orgId);
+      allow list: if hasRoleAction('vendor_payments', 'view', resource.data.orgId);
       allow create: if isValidId(paymentId)
         && isValidVendorPayment(incoming())
         && incoming().createdBy == request.auth.uid
@@ -946,7 +1098,7 @@ service cloud.firestore {
 
     match /worker_entries/{entryId} {
       allow get: if isValidId(entryId) && hasRoleAction('workers', 'view', existing().orgId);
-      allow list: if isOrgDoc() && hasRoleAction('workers', 'view', resource.data.orgId);
+      allow list: if hasRoleAction('workers', 'view', resource.data.orgId);
       allow create: if isValidId(entryId)
         && isValidWorkerEntry(incoming())
         && incoming().createdBy == request.auth.uid
@@ -962,14 +1114,12 @@ service cloud.firestore {
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (
-          isSuperAdmin() || isBusinessAdminFor(existing().orgId) ||
-          (
-            existing().status == 'active' && (
-              (hasRoleAction('workers', 'edit', existing().orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['amountPaid', 'remainingWages', 'paymentStatus', 'remarks', 'updatedAt'])) ||
-              (hasRoleAction('workers', 'delete', existing().orgId) && incoming().status == 'reversed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'remarks', 'updatedAt']))
-            )
-          )
+        && canUpdateTransaction(
+          existing().orgId,
+          'workers',
+          'workers',
+          ['amountPaid', 'remainingWages', 'paymentStatus', 'remarks', 'updatedAt'],
+          ['amountPaid', 'remainingWages', 'paymentStatus', 'remarks', 'updatedAt']
         );
       allow delete: if isValidId(entryId) && (isSuperAdmin() || isBusinessAdminFor(existing().orgId));
     }
@@ -978,9 +1128,9 @@ service cloud.firestore {
       allow get: if isValidId(paymentId) && (
         isSuperAdmin() ||
         (resource != null && hasRoleAction('workers', 'view', existing().orgId)) ||
-        (resource == null && (hasRoleAction('workers', 'view', userBusinessId()) || hasRoleAction('workers', 'add', userBusinessId())))
+        (resource == null && hasAnyRoleAction2('workers', 'view', 'workers', 'add', userBusinessId()))
       );
-      allow list: if isOrgDoc() && hasRoleAction('workers', 'view', resource.data.orgId);
+      allow list: if hasRoleAction('workers', 'view', resource.data.orgId);
       allow create: if isValidId(paymentId)
         && isValidWorkerPayment(incoming())
         && incoming().createdBy == request.auth.uid
@@ -1002,7 +1152,7 @@ service cloud.firestore {
         && isValidInventoryMovement(incoming())
         && incoming().createdBy == request.auth.uid
         && incoming().createdAt == request.time
-        && (hasRoleAction('purchases', 'add', incoming().orgId) || hasRoleAction('sales', 'add', incoming().orgId) || hasRoleAction('masters', 'add', incoming().orgId) || isSuperAdmin() || isBusinessAdminFor(incoming().orgId));
+        && hasAnyRoleAction3('purchases', 'add', 'sales', 'add', 'masters', 'add', incoming().orgId);
       allow update, delete: if false;
     }
 
@@ -1013,7 +1163,7 @@ service cloud.firestore {
         && isValidStockAdjustment(incoming())
         && incoming().createdBy == request.auth.uid
         && incoming().createdAt == request.time
-        && (isSuperAdmin() || isBusinessAdminFor(incoming().orgId) || hasRoleAction('masters', 'approve', incoming().orgId));
+        && hasRoleAction('masters', 'approve', incoming().orgId);
       allow update, delete: if false;
     }
 
