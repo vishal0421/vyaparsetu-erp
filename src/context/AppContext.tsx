@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   browserLocalPersistence,
   createUserWithEmailAndPassword,
@@ -441,7 +441,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     });
     return () => unsub();
-  }, [firebaseUser]);
+  }, [firebaseUser?.uid, firebaseUser?.emailVerified]);
 
   // Platform & Business Directory Subscriptions
   useEffect(() => {
@@ -513,7 +513,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         )
       );
     } else if (activeBusinessId) {
-      setBusinessLoading(true);
+      setBusinessLoading((prev) => (activeBusinessDoc?.id === activeBusinessId ? prev : true));
       unsubs.push(
         onSnapshot(
           doc(db, 'businesses', activeBusinessId),
@@ -565,7 +565,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [firebaseUser, userProfile?.active, isSuperAdmin, isBusinessAdmin, activeBusinessId]);
+  }, [firebaseUser?.uid, firebaseUser?.emailVerified, userProfile?.active, isSuperAdmin, isBusinessAdmin, activeBusinessId]);
 
   const activeBusiness = useMemo(() => {
     if (!activeBusinessId) return null;
@@ -622,16 +622,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [activeRole, fieldConfig]
   );
 
-  // Real-time Business-Scoped Firestore Listeners (strictly isolated to activeBusinessId)
+  const activeBusinessRef = useRef(activeBusiness);
   useEffect(() => {
-    const canLoadBusinessData = Boolean(
-      firebaseUser &&
-        firebaseUser.emailVerified &&
-        userProfile?.active &&
-        activeBusinessId &&
-        (isSuperAdmin || activeBusiness?.setupCompleted)
-    );
+    activeBusinessRef.current = activeBusiness;
+  }, [activeBusiness]);
 
+  const canLoadBusinessData = Boolean(
+    firebaseUser &&
+      firebaseUser.emailVerified &&
+      userProfile?.active &&
+      activeBusinessId &&
+      (isSuperAdmin || activeBusiness?.setupCompleted)
+  );
+
+  // Primitive permission booleans prevent Firestore listener teardown loops when roles refresh
+  const canSubVendors = can('masters', 'view') || can('purchases', 'view') || can('vendor_payments', 'view');
+  const canSubCustomers = can('masters', 'view') || can('sales', 'view') || can('customer_payments', 'view');
+  const canSubWorkers = can('masters', 'view') || can('workers', 'view');
+  const canSubPurchases = can('purchases', 'view');
+  const canSubSales = can('sales', 'view');
+  const canSubCustomerPayments = can('customer_payments', 'view');
+  const canSubVendorPayments = can('vendor_payments', 'view');
+
+  // Core Business-Scoped Firestore Listeners (roles, settings, products, movements, email queue)
+  useEffect(() => {
     if (!canLoadBusinessData) {
       setRoles([]);
       setBusinessProfile(createEmptyBusinessProfile());
@@ -639,16 +653,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setNotificationSettings(DEFAULT_NOTIFICATION_SETTINGS);
       setFieldConfig(DEFAULT_FIELD_CONFIG);
       setMastersConfig(DEFAULT_MASTERS_CONFIG);
-      setVendors([]);
-      setCustomers([]);
       setProducts([]);
-      setWorkers([]);
-      setPurchases([]);
-      setSales([]);
-      setCustomerPayments([]);
-      setVendorPayments([]);
-      setWorkerEntries([]);
-      setWorkerPayments([]);
       setInventoryMovements([]);
       setEmailJobs([]);
       setDataLoading(false);
@@ -656,8 +661,119 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     setDataLoading(true);
+    let active = true;
+    const fallbackTimer = setTimeout(() => {
+      if (active) setDataLoading(false);
+    }, 2500);
     const unsubs: Array<() => void> = [];
 
+    const subscribeCore = <T extends { id: string }>(
+      colName: string,
+      setter: React.Dispatch<React.SetStateAction<T[]>>,
+      sortField?: string
+    ) => {
+      const q = query(collection(db, colName), where('orgId', '==', activeBusinessId));
+      const u = onSnapshot(
+        q,
+        (snap) => {
+          const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T);
+          if (sortField) {
+            list.sort((a, b) => {
+              const av = String((a as Record<string, unknown>)[sortField] || '');
+              const bv = String((b as Record<string, unknown>)[sortField] || '');
+              return bv.localeCompare(av);
+            });
+          }
+          setter(list);
+        },
+        (err) => {
+          try {
+            handleFirestoreError(err, OperationType.LIST, colName);
+          } catch {
+            // logged cleanly
+          }
+        }
+      );
+      unsubs.push(u);
+    };
+
+    subscribeCore<RoleDoc>('roles', setRoles);
+    subscribeCore<Product>('products', setProducts, 'name');
+    subscribeCore<InventoryMovement>('inventory_movements', setInventoryMovements, 'movementDate');
+    subscribeCore<EmailJob>('email_jobs', setEmailJobs, 'invoiceNumber');
+
+    const settingsUnsub = onSnapshot(
+      query(collection(db, 'business_settings'), where('orgId', '==', activeBusinessId)),
+      (snap) => {
+        const currentBiz = activeBusinessRef.current;
+        if (snap.empty && currentBiz) {
+          setBusinessProfile({
+            ...createEmptyBusinessProfile(),
+            businessName: currentBiz.businessName || '',
+            legalName: currentBiz.legalName || '',
+            businessNameGu: currentBiz.businessNameGu || '',
+            hasGstin: Boolean(currentBiz.hasGstin),
+            gstin: currentBiz.gstin || '',
+            address: currentBiz.address || '',
+            phone: currentBiz.phone || '',
+            email: currentBiz.email || '',
+            logoUrl: currentBiz.logoUrl || '',
+            fiscalYear: currentBiz.fiscalYear || createEmptyBusinessProfile().fiscalYear,
+          });
+        }
+        snap.docs.forEach((d) => {
+          const sec = d.data().section as string;
+          const payload = d.data().data as Record<string, unknown>;
+          if (sec === 'profile') {
+            setBusinessProfile({ ...createEmptyBusinessProfile(), ...(payload as Partial<BusinessProfileSettings>) });
+          }
+          if (sec === 'invoice') setInvoiceSettings({ ...DEFAULT_INVOICE_SETTINGS, ...(payload as Partial<InvoiceSettings>) });
+          if (sec === 'notifications') {
+            setNotificationSettings({ ...DEFAULT_NOTIFICATION_SETTINGS, ...(payload as Partial<NotificationSettings>) });
+          }
+          if (sec === 'fields') setFieldConfig({ ...DEFAULT_FIELD_CONFIG, ...(payload as FieldConfigMap) });
+          if (sec === 'masters_config') {
+            setMastersConfig({ ...DEFAULT_MASTERS_CONFIG, ...(payload as Partial<MastersConfigSettings>) });
+          }
+        });
+        clearTimeout(fallbackTimer);
+        if (active) setDataLoading(false);
+      },
+      (err) => {
+        clearTimeout(fallbackTimer);
+        if (active) setDataLoading(false);
+        try {
+          handleFirestoreError(err, OperationType.LIST, 'business_settings');
+        } catch {
+          // logged
+        }
+      }
+    );
+    unsubs.push(settingsUnsub);
+
+    return () => {
+      active = false;
+      clearTimeout(fallbackTimer);
+      unsubs.forEach((u) => u());
+    };
+  }, [firebaseUser?.uid, canLoadBusinessData, activeBusinessId]);
+
+  // Permission-Scoped Operational Collections (keyed strictly by stable boolean flags)
+  useEffect(() => {
+    if (!canLoadBusinessData) {
+      setVendors([]);
+      setCustomers([]);
+      setWorkers([]);
+      setPurchases([]);
+      setSales([]);
+      setCustomerPayments([]);
+      setVendorPayments([]);
+      setWorkerEntries([]);
+      setWorkerPayments([]);
+      return;
+    }
+
+    const unsubs: Array<() => void> = [];
     const subscribeOrg = <T extends { id: string }>(
       colName: string,
       setter: React.Dispatch<React.SetStateAction<T[]>>,
@@ -688,87 +804,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubs.push(u);
     };
 
-    subscribeOrg<RoleDoc>('roles', setRoles);
-    subscribeOrg<Product>('products', setProducts, 'name');
-    subscribeOrg<InventoryMovement>('inventory_movements', setInventoryMovements, 'movementDate');
-    subscribeOrg<EmailJob>('email_jobs', setEmailJobs, 'invoiceNumber');
+    if (canSubVendors) subscribeOrg<Vendor>('vendors', setVendors, 'name');
+    else setVendors([]);
 
-    const settingsUnsub = onSnapshot(
-      query(collection(db, 'business_settings'), where('orgId', '==', activeBusinessId)),
-      (snap) => {
-        if (snap.empty && activeBusiness) {
-          setBusinessProfile({
-            ...createEmptyBusinessProfile(),
-            businessName: activeBusiness.businessName || '',
-            legalName: activeBusiness.legalName || '',
-            businessNameGu: activeBusiness.businessNameGu || '',
-            hasGstin: Boolean(activeBusiness.hasGstin),
-            gstin: activeBusiness.gstin || '',
-            address: activeBusiness.address || '',
-            phone: activeBusiness.phone || '',
-            email: activeBusiness.email || '',
-            logoUrl: activeBusiness.logoUrl || '',
-            fiscalYear: activeBusiness.fiscalYear || createEmptyBusinessProfile().fiscalYear,
-          });
-        }
-        snap.docs.forEach((d) => {
-          const sec = d.data().section as string;
-          const payload = d.data().data as Record<string, unknown>;
-          if (sec === 'profile') {
-            setBusinessProfile({ ...createEmptyBusinessProfile(), ...(payload as Partial<BusinessProfileSettings>) });
-          }
-          if (sec === 'invoice') setInvoiceSettings({ ...DEFAULT_INVOICE_SETTINGS, ...(payload as Partial<InvoiceSettings>) });
-          if (sec === 'notifications') {
-            setNotificationSettings({ ...DEFAULT_NOTIFICATION_SETTINGS, ...(payload as Partial<NotificationSettings>) });
-          }
-          if (sec === 'fields') setFieldConfig({ ...DEFAULT_FIELD_CONFIG, ...(payload as FieldConfigMap) });
-          if (sec === 'masters_config') {
-            setMastersConfig({ ...DEFAULT_MASTERS_CONFIG, ...(payload as Partial<MastersConfigSettings>) });
-          }
-        });
-        setDataLoading(false);
-      },
-      (err) => {
-        setDataLoading(false);
-        try {
-          handleFirestoreError(err, OperationType.LIST, 'business_settings');
-        } catch {
-          // logged
-        }
-      }
-    );
-    unsubs.push(settingsUnsub);
+    if (canSubCustomers) subscribeOrg<Customer>('customers', setCustomers, 'name');
+    else setCustomers([]);
 
-    if (can('masters', 'view') || can('purchases', 'view') || can('vendor_payments', 'view')) {
-      subscribeOrg<Vendor>('vendors', setVendors, 'name');
-    }
-    if (can('masters', 'view') || can('sales', 'view') || can('customer_payments', 'view')) {
-      subscribeOrg<Customer>('customers', setCustomers, 'name');
-    }
-    if (can('masters', 'view') || can('workers', 'view')) {
+    if (canSubWorkers) {
       subscribeOrg<Worker>('workers', setWorkers, 'name');
-    }
-    if (can('purchases', 'view')) {
-      subscribeOrg<Purchase>('purchases', setPurchases, 'purchaseDate');
-    }
-    if (can('sales', 'view')) {
-      subscribeOrg<Sale>('sales', setSales, 'saleDate');
-    }
-    if (can('customer_payments', 'view')) {
-      subscribeOrg<CustomerPayment>('customer_payments', setCustomerPayments, 'paymentDate');
-    }
-    if (can('vendor_payments', 'view')) {
-      subscribeOrg<VendorPayment>('vendor_payments', setVendorPayments, 'paymentDate');
-    }
-    if (can('workers', 'view')) {
       subscribeOrg<WorkerEntry>('worker_entries', setWorkerEntries, 'entryDate');
       subscribeOrg<WorkerPayment>('worker_payments', setWorkerPayments, 'paymentDate');
+    } else {
+      setWorkers([]);
+      setWorkerEntries([]);
+      setWorkerPayments([]);
     }
+
+    if (canSubPurchases) subscribeOrg<Purchase>('purchases', setPurchases, 'purchaseDate');
+    else setPurchases([]);
+
+    if (canSubSales) subscribeOrg<Sale>('sales', setSales, 'saleDate');
+    else setSales([]);
+
+    if (canSubCustomerPayments) subscribeOrg<CustomerPayment>('customer_payments', setCustomerPayments, 'paymentDate');
+    else setCustomerPayments([]);
+
+    if (canSubVendorPayments) subscribeOrg<VendorPayment>('vendor_payments', setVendorPayments, 'paymentDate');
+    else setVendorPayments([]);
 
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [firebaseUser, userProfile?.active, activeBusinessId, isSuperAdmin, activeBusiness?.setupCompleted, activeBusiness, can]);
+  }, [
+    firebaseUser?.uid,
+    canLoadBusinessData,
+    activeBusinessId,
+    canSubVendors,
+    canSubCustomers,
+    canSubWorkers,
+    canSubPurchases,
+    canSubSales,
+    canSubCustomerPayments,
+    canSubVendorPayments,
+  ]);
 
   // Auth methods (robust desktop popup + safe mobile/blocked redirect fallback)
   const signInWithGoogle = async () => {

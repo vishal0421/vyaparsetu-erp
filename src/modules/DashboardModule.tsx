@@ -213,9 +213,12 @@ export const DashboardModule: React.FC = () => {
     { label: t('addProduct'), show: can('masters', 'add'), onClick: () => setQuickModal('product') },
   ].filter((a) => a.show);
 
+  const showInitialSkeleton =
+    dataLoading && sales.length === 0 && purchases.length === 0 && customers.length === 0 && products.length === 0;
+
   return (
     <div className="space-y-4 sm:space-y-6 min-w-0">
-      {/* Header & Quick Actions */}
+      {/* Header & Desktop Top Shortcuts */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white font-display">{t('nav_dashboard')}</h1>
@@ -227,6 +230,7 @@ export const DashboardModule: React.FC = () => {
           {quickActions.slice(0, 4).map((act) => (
             <button
               key={act.label}
+              type="button"
               onClick={act.onClick}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-[#2563EB] text-slate-800 dark:text-slate-200 transition-colors whitespace-nowrap"
             >
@@ -237,7 +241,145 @@ export const DashboardModule: React.FC = () => {
         </div>
       </div>
 
-      {/* Full Quick Actions Strip */}
+      {/* Primary KPI Grid First (2 columns on phone so metrics appear immediately without scrolling) */}
+      {showInitialSkeleton ? (
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-24 sm:h-28 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-3.5 flex flex-col justify-between animate-pulse"
+            >
+              <div className="h-3 w-20 bg-slate-200 dark:bg-slate-800 rounded" />
+              <div className="h-6 w-24 bg-slate-200 dark:bg-slate-800 rounded" />
+              <div className="h-2.5 w-16 bg-slate-100 dark:bg-slate-800/70 rounded" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-3.5 sm:p-4 min-w-0">
+            <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs font-semibold text-slate-500">
+              <span className="truncate">{t('todaysSales')}</span>
+              <span className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 flex items-center justify-center shrink-0">
+                <TrendingUp className="w-3.5 h-3.5" />
+              </span>
+            </div>
+            <div className="mt-2 text-lg sm:text-2xl font-bold text-slate-900 dark:text-white font-display tabular-nums truncate">
+              {formatINR(metrics.todaysSales)}
+            </div>
+            <div className="mt-1 text-[11px] text-slate-500 truncate">
+              {sales.filter((s) => s.status === 'active' && s.saleDate === today).length} bills today
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-3.5 sm:p-4 min-w-0">
+            <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs font-semibold text-slate-500">
+              <span className="truncate">{t('todaysPurchases')}</span>
+              <span className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-[#2563EB] flex items-center justify-center shrink-0">
+                <ShoppingBag className="w-3.5 h-3.5" />
+              </span>
+            </div>
+            <div className="mt-2 text-lg sm:text-2xl font-bold text-slate-900 dark:text-white font-display tabular-nums truncate">
+              {hidePurchase ? '••••••' : formatINR(metrics.todaysPurchases)}
+            </div>
+            <div className="mt-1 text-[11px] text-slate-500 truncate">
+              {hidePurchase ? t('restrictedField') : `${purchases.filter((p) => p.status === 'active' && p.purchaseDate === today).length} GRNs today`}
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-3.5 sm:p-4 min-w-0">
+            <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs font-semibold text-slate-500">
+              <span className="truncate">{t('customerOutstanding')}</span>
+              <span className="w-7 h-7 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 flex items-center justify-center shrink-0">
+                <ArrowDownLeft className="w-3.5 h-3.5" />
+              </span>
+            </div>
+            <div className="mt-2 text-lg sm:text-2xl font-bold text-amber-700 dark:text-amber-400 font-display tabular-nums truncate">
+              {formatINR(metrics.customerOutstanding)}
+            </div>
+            <div className="mt-1 text-[11px] text-slate-500 truncate">
+              {overdueCustomers.length} parties due
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-3.5 sm:p-4 min-w-0">
+            <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs font-semibold text-slate-500">
+              <span className="truncate">{t('vendorOutstanding')}</span>
+              <span className="w-7 h-7 rounded-lg bg-red-50 dark:bg-red-950/50 text-red-600 flex items-center justify-center shrink-0">
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </span>
+            </div>
+            <div className="mt-2 text-lg sm:text-2xl font-bold text-red-700 dark:text-red-400 font-display tabular-nums truncate">
+              {hidePurchase ? '••••••' : formatINR(metrics.vendorOutstanding)}
+            </div>
+            <div className="mt-1 text-[11px] text-slate-500 truncate">
+              {hidePurchase ? t('restrictedField') : `${vendors.filter((v) => Number(v.currentOutstanding) > 0).length} payable`}
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-3.5 sm:p-4 min-w-0">
+            <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs font-semibold text-slate-500">
+              <span className="truncate">{t('currentStockValue')}</span>
+              <span className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                <Package className="w-3.5 h-3.5" />
+              </span>
+            </div>
+            <div className="mt-2 text-lg sm:text-2xl font-bold text-slate-900 dark:text-white font-display tabular-nums truncate">
+              {hidePurchase ? `${metrics.totalActiveSkus} SKUs` : formatINR(metrics.stockValue)}
+            </div>
+            <div className="mt-1 text-[11px] text-slate-500 truncate">
+              {metrics.totalActiveSkus} SKUs · {lowStockProducts.length} low
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-3.5 sm:p-4 min-w-0">
+            <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs font-semibold text-slate-500">
+              <span className="truncate">{t('pendingWorkerWages')}</span>
+              <span className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-[#2563EB] flex items-center justify-center shrink-0">
+                <Users className="w-3.5 h-3.5" />
+              </span>
+            </div>
+            <div className="mt-2 text-lg sm:text-2xl font-bold text-slate-900 dark:text-white font-display tabular-nums truncate">
+              {formatINR(metrics.pendingWorkerWages)}
+            </div>
+            <div className="mt-1 text-[11px] text-slate-500 truncate">
+              {workers.filter((w) => w.active).length} active
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-3.5 sm:p-4 min-w-0">
+            <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs font-semibold text-slate-500">
+              <span className="truncate">{t('paymentsReceivedToday')}</span>
+              <span className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 flex items-center justify-center shrink-0">
+                <Wallet className="w-3.5 h-3.5" />
+              </span>
+            </div>
+            <div className="mt-2 text-lg sm:text-2xl font-bold text-emerald-700 dark:text-emerald-400 font-display tabular-nums truncate">
+              {formatINR(metrics.receiptsToday)}
+            </div>
+            <div className="mt-1 text-[11px] text-slate-500 truncate">
+              Out: {formatINR(metrics.paymentsMadeToday)}
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-3.5 sm:p-4 min-w-0">
+            <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs font-semibold text-slate-500">
+              <span className="truncate">{t('estimatedProfit')}</span>
+              <span className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 flex items-center justify-center shrink-0">
+                <IndianRupee className="w-3.5 h-3.5" />
+              </span>
+            </div>
+            <div className="mt-2 text-lg sm:text-2xl font-bold text-slate-900 dark:text-white font-display tabular-nums truncate">
+              {hideProfit ? '••••••' : formatINR(metrics.estimatedProfit)}
+            </div>
+            <div className="mt-1 text-[11px] text-slate-500 truncate">
+              {hideProfit ? t('restrictedField') : 'Rev − COGS − Wages'}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Actions Strip */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-lg p-3.5">
         <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-2.5">{t('quickActions')}</div>
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
@@ -253,121 +395,6 @@ export const DashboardModule: React.FC = () => {
           ))}
         </div>
       </div>
-
-      {/* Primary KPI Grid */}
-      {dataLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="h-28 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg animate-pulse" />
-          ))}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-              <span>{t('todaysSales')}</span>
-              <TrendingUp className="w-4 h-4 text-emerald-600" />
-            </div>
-            <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white font-display tabular-nums">
-              {formatINR(metrics.todaysSales)}
-            </div>
-            <div className="mt-1 text-[11px] text-slate-500">
-              {sales.filter((s) => s.status === 'active' && s.saleDate === today).length} invoices today
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-              <span>{t('todaysPurchases')}</span>
-              <ShoppingBag className="w-4 h-4 text-[#2563EB]" />
-            </div>
-            <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white font-display tabular-nums">
-              {hidePurchase ? '••••••' : formatINR(metrics.todaysPurchases)}
-            </div>
-            <div className="mt-1 text-[11px] text-slate-500">
-              {hidePurchase ? t('restrictedField') : `${purchases.filter((p) => p.status === 'active' && p.purchaseDate === today).length} GRNs today`}
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-              <span>{t('customerOutstanding')}</span>
-              <ArrowDownLeft className="w-4 h-4 text-amber-600" />
-            </div>
-            <div className="mt-2 text-2xl font-bold text-amber-700 dark:text-amber-400 font-display tabular-nums">
-              {formatINR(metrics.customerOutstanding)}
-            </div>
-            <div className="mt-1 text-[11px] text-slate-500">
-              {overdueCustomers.length} parties with pending balance
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-              <span>{t('vendorOutstanding')}</span>
-              <ArrowUpRight className="w-4 h-4 text-red-600" />
-            </div>
-            <div className="mt-2 text-2xl font-bold text-red-700 dark:text-red-400 font-display tabular-nums">
-              {hidePurchase ? '••••••' : formatINR(metrics.vendorOutstanding)}
-            </div>
-            <div className="mt-1 text-[11px] text-slate-500">
-              {hidePurchase ? t('restrictedField') : `${vendors.filter((v) => Number(v.currentOutstanding) > 0).length} vendors payable`}
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-              <span>{t('currentStockValue')}</span>
-              <Package className="w-4 h-4 text-slate-600 dark:text-slate-400" />
-            </div>
-            <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white font-display tabular-nums">
-              {hidePurchase ? `${metrics.totalActiveSkus} SKUs` : formatINR(metrics.stockValue)}
-            </div>
-            <div className="mt-1 text-[11px] text-slate-500">
-              {metrics.totalActiveSkus} active SKUs · {lowStockProducts.length} low stock
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-              <span>{t('pendingWorkerWages')}</span>
-              <Users className="w-4 h-4 text-[#2563EB]" />
-            </div>
-            <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white font-display tabular-nums">
-              {formatINR(metrics.pendingWorkerWages)}
-            </div>
-            <div className="mt-1 text-[11px] text-slate-500">
-              {workers.filter((w) => w.active).length} active workers
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-              <span>{t('paymentsReceivedToday')}</span>
-              <Wallet className="w-4 h-4 text-emerald-600" />
-            </div>
-            <div className="mt-2 text-2xl font-bold text-emerald-700 dark:text-emerald-400 font-display tabular-nums">
-              {formatINR(metrics.receiptsToday)}
-            </div>
-            <div className="mt-1 text-[11px] text-slate-500">
-              {t('paymentsMadeToday')}: {formatINR(metrics.paymentsMadeToday)}
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-              <span>{t('estimatedProfit')}</span>
-              <IndianRupee className="w-4 h-4 text-emerald-600" />
-            </div>
-            <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white font-display tabular-nums">
-              {hideProfit ? '••••••' : formatINR(metrics.estimatedProfit)}
-            </div>
-            <div className="mt-1 text-[11px] text-slate-500">
-              {hideProfit ? t('restrictedField') : 'Revenue − COGS − Wages'}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6">
@@ -399,7 +426,7 @@ export const DashboardModule: React.FC = () => {
             </div>
           </div>
           <div className="h-56 sm:h-64 w-full min-w-0">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={220}>
               {trendMode === 'weekly' ? (
                 <BarChart data={chartData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
